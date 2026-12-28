@@ -14,12 +14,13 @@ The [prediction format](output_format.md) lists the model names used by the shar
 ## Local paths
 
 Use a Git checkout. Set absolute paths before launching a method. Activate its
-[Python environment](environments.md) and select one allocated GPU. Update `PY`
-each time you switch environments. The following paths illustrate the defaults
+[Python environment](environments.md) and select one allocated GPU. For wrappers that use `PY`, set it again
+after each environment change. Keep the same private `KNEEOA_SPLIT_DIR` for all methods. The following paths illustrate the defaults
 for the shell launchers. Point them at your own authorized data.
 
 ```bash
 export PY="$(command -v python3)"
+export KNEEOA_SPLIT_DIR="${KNEEOA_SPLIT_DIR:-$HOME/kneeoa-private/splits}"
 export KNEEOA_OAI_H5="$HOME/kneeoa-data/oai.h5"
 export KNEEOA_MOST_H5="$HOME/kneeoa-data/most.h5"
 export OAI_ROOT="$HOME/kneeoa-data/oai"

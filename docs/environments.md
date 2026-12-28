@@ -9,16 +9,42 @@ python3.11 -m venv .venv-evaluation
 .venv-evaluation/bin/python -m pip install -r requirements/evaluation.txt
 ```
 
-Activate with `source .venv-ours/bin/activate` or `source .venv-evaluation/bin/activate`.
-Every shell script accepts an explicit interpreter through `PY`. For example,
-`PY=.venv-evaluation/bin/python bash scripts/evaluation/classification.sh --help`.
-The evaluator imports no model code. Only Table I needs h5py. Figure 5 uses Matplotlib.
+Activate the relevant environment in your shell, for example
+`source .venv-ours/bin/activate`. Check `command -v python3` after switching.
+The primary model, comparison, explanation and publication entry points
+run `python3` from the active environment. Set `PY` only for launchers that
+explicitly read it. Use `python -m pip check` to inspect dependencies.
 
-The pins describe the local reference installation. The original server's exact CUDA and package versions have yet to be confirmed.
-For GPU training install a matching CUDA build of torch and torchvision and check the resolved versions before starting.
-The Ours script defaults to `DEVICE=cuda` and exercises the device before training.
-Use `DEVICE=cpu` for local CPU execution. The script records the interpreter, packages, Git revision, stage and device in
-`$KNEEOA_RUNS/environment/`. Keep these records private. Training configuration, seed and split are saved alongside the checkpoints.
+## Devices and training
+
+The pins record the local reference environment. Exact versions on the
+original GPU server have not all been confirmed. For training, install CUDA
+builds of PyTorch and torchvision compatible with the pins and the host driver.
+Use one visible GPU and check it before a long run.
+
+```bash
+export CUDA_VISIBLE_DEVICES=0
+python - <<'PYTHON'
+import torch
+import torchvision
+print(torch.__version__, torchvision.__version__, torch.version.cuda)
+assert torch.cuda.is_available() and torch.cuda.device_count() == 1
+PYTHON
+```
+
+| Command | Device |
+| --- | --- |
+| `bash scripts/check_cpu.sh` | CPU, synthetic data and publication dependencies |
+| `bash scripts/methods/ours_p0.sh check --out "$out"` | CPU, prepared OAI file and study split |
+| `bash scripts/methods/ours_p0.sh train --out "$out"` | Exactly one visible CUDA GPU |
+| Primary `test-oai` and `test-most` | CUDA if available, otherwise CPU |
+| `command_reproduce.sh --device` | Controls MOST member inference and Quantus. Training still requires CUDA. Clean HiResCAM runs on CPU. |
+
+The [primary launcher](p0.md) records the training revision, split digest,
+device and PyTorch version in `identity.json` under the private output folder.
+Its device selection is independent of the older `DEVICE` shell variable.
+
+## Method-specific environments
 
 For [Tiulpin 2018](tiulpin2018.md) use requirements/tiulpin2018.txt. This method
 uses torch without torchvision or external weights. Its runner accepts --device and
@@ -35,11 +61,11 @@ For [Tiulpin 2020](tiulpin2020.md) use an isolated Python 3.11 environment with
 `requirements/tiulpin2020.txt`. Match torch and torchvision builds to the host CUDA runtime.
 The legacy SOLT distribution depends on opencv-python. Keep a single OpenCV installation.
 
-## Mario launchers
+## Historical server launchers
 
-From a clean checkout on Mario, choose one command in the repository root.
+Mario was the original training server. These launchers document its setup.
 These wrappers use local data paths and record the revision and log in the job directory.
-Keep previous jobs separate when changing revisions. For other systems use the method guides.
+Keep previous jobs separate when changing revisions. For new runs, follow the [primary model](p0.md) and [baseline](baselines.md) guides. The historical `command_ours.txt` uses running BatchNorm statistics. The paper uses per-knee BatchNorm.
 
 | Method | Command | Job under `runs/` |
 | --- | --- | --- |
