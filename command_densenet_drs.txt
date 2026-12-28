@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+# Run from the repository root with the DenseNet environment active (see
+# docs/densenet_drs.md). Everything for one model in one go (best in tmux):
+#   CUDA_VISIBLE_DEVICES=1 bash -e command_densenet_drs.txt all antonycnn
+#   CUDA_VISIBLE_DEVICES=1 bash -e command_densenet_drs.txt all densenet121
+# all = prepare (once, shared; a second job waits for it), train + test every seed
+# (densenet121: 42 21 84, then the DRS ensemble), evaluator --check, and
+# ~/<run>_<model>_results.tgz without images, weights or checkpoints.
+# Single steps: prepare | train MODEL SEED | test MODEL SEED | test-ensemble densenet121.
+# A densenet121 train job also tests the DRS ensemble once all three seeds are complete.
+# Without CUDA_VISIBLE_DEVICES the job asks for a GPU index.
+# --run NAME first sends results to runs/NAME (repeat study), reusing the split,
+# ROI cache and ImageNet weights of runs/densenet_drs_qcv2.
+# Rerunning a job skips verified complete folds and inference outputs. Partial outputs
+# are never overwritten: the job stops and names them.
+set -euo pipefail
+# tee hides the terminal from Python: pass its width on so the progress bar stays on one line.
+export COLUMNS="${COLUMNS:-$(tput cols 2>/dev/null || echo 80)}"
+umask 077
+cd "$(dirname "${BASH_SOURCE[0]}")"
+usage() {
+    sed -n '2,15p' "${BASH_SOURCE[0]}" >&2
+    exit 2
+}
+run=densenet_drs_qcv2
+if [[ "${1:-}" == --run ]]; then
+    [[ $# -ge 3 && "$2" =~ ^[A-Za-z0-9_.-]+$ ]] || usage
+    run=$2
+    shift 2
+fi
+[[ $# -ge 1 ]] || usage
+action=$1
+case "$action" in
+    prepare) [[ $# == 1 ]] || usage; name=prepare ;;
+    train|test) [[ $# == 3 ]] || usage; model=$2; seed=$3; name="$action-$model-seed$seed" ;;
+    test-ensemble) [[ $# == 2 && $2 == densenet121 ]] || usage; model=$2; name="$action-$model" ;;
+    all) [[ $# == 2 ]] || usage; model=$2; name="$action-$model" ;;
+    *) usage ;;
+esac
+case "${model:-antonycnn}" in antonycnn|densenet121) ;; *) usage ;; esac
+[[ "${seed:-42}" =~ ^[0-9]+$ ]] || usage
+[[ "$action" != prepare || "$run" == densenet_drs_qcv2 ]] || {
+    echo "prepare is shared by all runs: run it without --run." >&2; exit 2
+}
+
+shared="$PWD/runs/densenet_drs_qcv2"   # split, ROI cache and weights from prepare
+export JOB="$PWD/runs/$run"
+# See docs/baselines.md for private input paths and the method environment.
+export PY="${PY:-$(command -v python3)}"
+export KNEEOA_OAI_H5="${KNEEOA_OAI_H5:-$HOME/kneeoa-data/oai.h5}"
+export KNEEOA_MOST_H5="${KNEEOA_MOST_H5:-$HOME/kneeoa-data/most.h5}"
+export KNEEOA_RUNS="$JOB"
+export KNEEOA_SPLIT_DIR="$shared/splits_qc_v2"
+export ROI_DIR="$shared/inputs"
+# Same DICOM and BoneFinder sources as command_tiulpin2020.txt.
+export OAI_IMAGES="${OAI_IMAGES:-${OAI_ROOT:-$HOME/kneeoa-data/oai}/V00}"
+export OAI_POINTS="${OAI_POINTS:-$OAI_IMAGES/bonefinder_pts}"
+export MOST_ROOT="${MOST_ROOT:-$HOME/kneeoa-data/most}"
+export TORCH_HOME="$shared/torch_home"   # ImageNet weights for DenseNet
+export DEVICE=cuda PYTHONUNBUFFERED=1 PYTHONFAULTHANDLER=1 PYTHONPATH="$PWD/src"
+unset KNEEOA_SMOKE_DIR DEBUG SAMPLE EPOCHS BATCH_SIZE
+mkdir -p "$JOB/logs" "$JOB/locks"
+
+# One GPU per training or test job.
+if [[ "$action" != prepare ]]; then
+    if [[ -z "${CUDA_VISIBLE_DEVICES+x}" ]]; then
+        nvidia-smi
+        read -r -p "Index of an available GPU allocated to you (Enter to cancel): " index
+        [[ "$index" =~ ^[0-9]+$ ]] || { echo "No GPU selected." >&2; exit 2; }
+        CUDA_VISIBLE_DEVICES=$(nvidia-smi -i "$index" --query-gpu=uuid --format=csv,noheader)
+        [[ "$CUDA_VISIBLE_DEVICES" == GPU-* ]] || { echo "Invalid GPU UUID." >&2; exit 2; }
+        export CUDA_VISIBLE_DEVICES
+    fi
+    [[ -n "${CUDA_VISIBLE_DEVICES:-}" && "$CUDA_VISIBLE_DEVICES" != *,* ]] || {
+        echo "Set CUDA_VISIBLE_DEVICES to one available GPU." >&2; exit 2
+    }
+fi
+
+# The same job cannot run twice at once. Different jobs can.
+if command -v flock >/dev/null; then
+    exec 9>"$JOB/locks/$name.lock"
+    flock -n 9 || { echo "$name is already running" >&2; exit 1; }
+fi
+
+prepare() {
+    for dir in "$OAI_IMAGES" "$OAI_POINTS" "$MOST_ROOT/preprocess_Knee_Radiographs" \
+               "$MOST_ROOT/preprocess_Points_Knee_Radiographs"; do
+        [[ -d "$dir" ]] || { echo "Cannot read $dir" >&2; exit 1; }
+    done
+    df -h "$JOB"
+    # Existing complete caches are rechecked and reused, never replaced.
+    bash scripts/methods/densenet_drs.sh prepare
+}
+
+all() {
+    if [[ "$run" == densenet_drs_qcv2 ]]; then
+        (   # both all jobs may start together: the second waits, then only rechecks the cache
+            exec 7>"$JOB/locks/prepare.lock"
+            ! command -v flock >/dev/null || flock 7
+            prepare
+        )
+    fi
+    local seeds=(42) key=$model s dirs
+    [[ $model != densenet121 ]] || seeds=(42 21 84)
+    for s in "${seeds[@]}"; do
+        bash scripts/methods/densenet_drs.sh train "$model" "$s"
+        bash scripts/methods/densenet_drs.sh test "$model" "$s"
+    done
+    dirs=("densenet_drs/$model")
+    if [[ $model == densenet121 ]]; then
+        ensemble_if_ready
+        key=densenet121_drs
+        dirs+=(densenet_drs/densenet121_seed21 densenet_drs/densenet121_seed84 densenet_drs/densenet121_drs)
+    fi
+    # Shared evaluator check, then the results to send back (no images, weights or checkpoints).
+    local evaluation="evaluation_${key}_$(date +%Y%m%d_%H%M%S)"
+    bash scripts/evaluation/classification.sh --check --runs "$JOB" --models "densenet_drs/$key/kl" \
+        --out "$JOB/$evaluation"
+    local archive="$HOME/${run}_${model}_results.tgz"
+    tar czf "$archive" -C "$JOB" --exclude='best.pt' --exclude='best.tmp' --exclude='*.lock' \
+        --warning=no-file-changed REVISION logs environment "${dirs[@]}" "$evaluation" \
+        || [[ $? == 1 ]]   # 1: this job's log grew while packing
+    echo "=== $(date -u) | $name completed. Send $archive ($(du -h "$archive" | cut -f1)) to private storage ==="
+}
+
+# DRS ensemble once all three densenet121 seeds have five complete folds. Its
+# lock is the test-ensemble job's: if another job is already running it, skip.
+ensemble_if_ready() {
+    local s key fold
+    for s in 42 21 84; do
+        key=densenet121; [[ $s == 42 ]] || key="densenet121_seed$s"
+        for fold in 1 2 3 4 5; do
+            if [[ ! -f "$JOB/densenet_drs/$key/kl/train/fold$fold/complete.json" ]]; then
+                echo "DRS ensemble waits for densenet121 seed $s; the last seed job runs it."
+                return 0
+            fi
+        done
+    done
+    (
+        exec 8>"$JOB/locks/test-ensemble-densenet121.lock"
+        if command -v flock >/dev/null && ! flock -n 8; then
+            echo "DRS ensemble is already running in another job."
+            exit 0
+        fi
+        echo "All densenet121 seeds complete: testing the DRS ensemble."
+        bash scripts/methods/densenet_drs.sh test-ensemble densenet121
+    )
+}
+
+run_job() {
+    revision=$(git rev-parse HEAD)
+    echo "=== $(date -u) | DenseNet-DRS $name | $revision ==="
+    echo "Output: $JOB | CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-none}"
+    changes=$(git status --porcelain -- command_densenet_drs.txt src scripts/methods/densenet_drs.sh \
+        requirements manifests/oai/split_index.csv)
+    if [[ -n "$changes" ]]; then
+        echo "Local changes found. Check git status before running." >&2
+        exit 1
+    fi
+    if [[ -f "$JOB/REVISION" ]]; then
+        if [[ $(cat "$JOB/REVISION") != "$revision" ]]; then
+            echo "Different revision. Existing results preserved. Check $JOB/REVISION." >&2
+            exit 1
+        fi
+    elif [[ -e "$JOB/densenet_drs" || -e "$JOB/inputs" ]]; then
+        echo "Existing results without REVISION. Leave them in place and check the original run." >&2
+        exit 1
+    else
+        printf '%s\n' "$revision" > "$JOB/REVISION"
+    fi
+    "$PY" -V
+    "$PY" -c 'import torch, torchvision, sklearn, cv2, pydicom, PIL, h5py, tqdm, matplotlib' 2>/dev/null || {
+        echo "Missing packages in $(command -v "$PY"). Set up ~/venvs/densenet-drs as in docs/densenet_drs.md." >&2
+        exit 1
+    }
+    "$PY" -c 'import torch, torchvision, sklearn, cv2, pydicom, PIL, h5py, numpy as np
+print("torch", torch.__version__, "cuda", torch.version.cuda, "available", torch.cuda.is_available())
+print("torchvision", torchvision.__version__, "sklearn", sklearn.__version__, "opencv", cv2.__version__,
+      "pydicom", pydicom.__version__, "Pillow", PIL.__version__, "h5py", h5py.__version__, "numpy", np.__version__)'
+    for file in "$KNEEOA_OAI_H5" "$KNEEOA_MOST_H5"; do
+        [[ -r "$file" ]] || { echo "Cannot read $file" >&2; exit 1; }
+    done
+    if [[ "$action" != prepare ]]; then
+        nvidia-smi -i "$CUDA_VISIBLE_DEVICES" --query-gpu=uuid,name,memory.used,memory.total,utilization.gpu --format=csv
+    fi
+
+    case "$action" in
+        prepare) prepare ;;
+        train)
+            bash scripts/methods/densenet_drs.sh train "$model" "$seed"
+            bash scripts/methods/densenet_drs.sh test "$model" "$seed"
+            if [[ $model == densenet121 ]]; then ensemble_if_ready; fi
+            ;;
+        test) bash scripts/methods/densenet_drs.sh test "$model" "$seed" ;;
+        test-ensemble) bash scripts/methods/densenet_drs.sh test-ensemble "$model" ;;
+        all) all ;;
+    esac
+    [[ "$action" == all ]] || echo "=== $(date -u) | $name completed. Upload $JOB when all jobs are done ==="
+}
+
+# pipefail keeps the job's exit code through tee.
+run_job 2>&1 | tee -a "$JOB/logs/$name.log"

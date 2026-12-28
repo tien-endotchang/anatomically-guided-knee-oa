@@ -1,0 +1,9 @@
+{
+  "dicom": "oai_test",
+  "points": "Points_px",
+  "h5": "oai_v00_with_oarsi.h5",
+  "splits": "splits_qc_v2",
+  "ours": "P0/ours",
+  "scheme": "tiulpin2018/runs/scheme_c",
+  "selection": "figure6/selected.txt"
+}

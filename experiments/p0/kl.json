@@ -1,0 +1,198 @@
+{
+  "plan": "2C_v1",
+  "run": "P0_kl_s42",
+  "stage": "2C",
+  "state": "planned",
+  "task": "kl",
+  "seed": 42,
+  "training_commit": null,
+  "experiment_base": "aab1b69e08941106df0b7d2fe011a02e6ea90ba3",
+  "source_config": "sidney_runs_ours_final_qcv2_20261214/ours/kl/train/config.json",
+  "source_config_sha256": "68638b6767df23b930d7f98f549216a8cac5ecf9f5a93204a4a077834f21572e",
+  "protocol_sha256": "384f9742f3898f981e771880e697205ff98d41a020f9b8e83c102be2493642ac",
+  "epochs": 200,
+  "batch_size": 16,
+  "architecture": "41 x 16 x 16, gated attention MIL",
+  "bn_momentum": 0.01,
+  "optimizer": {
+    "name": "Adam",
+    "lr": 0.0001,
+    "weight_decay": 0.0001,
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "eps": 1e-08
+  },
+  "scheduler": {
+    "name": "ReduceLROnPlateau",
+    "mode": "min",
+    "monitor": "legacy",
+    "patience": 10,
+    "factor": 0.5
+  },
+  "selection": "kl",
+  "heads": [
+    "kl"
+  ],
+  "missing": null,
+  "loss_multipliers": {
+    "kl": 1
+  },
+  "augmentation": {
+    "scope": "patch",
+    "brightness": [
+      0.7,
+      1.3
+    ],
+    "contrast": [
+      0.7,
+      1.3
+    ],
+    "gamma": [
+      0.5,
+      3.0
+    ],
+    "contrast_reference": "patch_mean",
+    "spatial": false,
+    "quantization_bits": 8,
+    "validation": false
+  },
+  "sampler": {
+    "alpha": 0,
+    "replacement": false,
+    "draws": "N_train",
+    "drop_last": false,
+    "kl_loss": "inverse_frequency",
+    "aux_loss": null
+  },
+  "output": "runs/ours_2C_v1/P0_kl_s42/attempt_01/ours/kl/train",
+  "folds": [
+    {
+      "fold": 1,
+      "n_train": 5725,
+      "n_val": 1425,
+      "updates": 71600,
+      "expected_grade_counts_per_epoch": {
+        "kl": [
+          2211.0,
+          1018.0,
+          1521.0,
+          788.0,
+          187.0
+        ]
+      },
+      "loss_class_weights": {
+        "kl": [
+          0.2596738636493683,
+          0.563987135887146,
+          0.3774746358394623,
+          0.7286027073860168,
+          3.0702617168426514
+        ]
+      }
+    },
+    {
+      "fold": 2,
+      "n_train": 5719,
+      "n_val": 1431,
+      "updates": 71600,
+      "expected_grade_counts_per_epoch": {
+        "kl": [
+          2209.0,
+          1017.0,
+          1519.0,
+          787.0,
+          187.0
+        ]
+      },
+      "loss_class_weights": {
+        "kl": [
+          0.2597940266132355,
+          0.5642920136451721,
+          0.3778044581413269,
+          0.729205846786499,
+          3.068903684616089
+        ]
+      }
+    },
+    {
+      "fold": 3,
+      "n_train": 5718,
+      "n_val": 1432,
+      "updates": 71600,
+      "expected_grade_counts_per_epoch": {
+        "kl": [
+          2210.0,
+          1017.0,
+          1518.0,
+          787.0,
+          186.0
+        ]
+      },
+      "loss_class_weights": {
+        "kl": [
+          0.25881561636924744,
+          0.5624213218688965,
+          0.3768000602722168,
+          0.7267884016036987,
+          3.075174570083618
+        ]
+      }
+    },
+    {
+      "fold": 4,
+      "n_train": 5719,
+      "n_val": 1431,
+      "updates": 71600,
+      "expected_grade_counts_per_epoch": {
+        "kl": [
+          2209.0,
+          1018.0,
+          1519.0,
+          787.0,
+          186.0
+        ]
+      },
+      "loss_class_weights": {
+        "kl": [
+          0.25896817445755005,
+          0.5619456171989441,
+          0.37660345435142517,
+          0.7268877625465393,
+          3.075594902038574
+        ]
+      }
+    },
+    {
+      "fold": 5,
+      "n_train": 5719,
+      "n_val": 1431,
+      "updates": 71600,
+      "expected_grade_counts_per_epoch": {
+        "kl": [
+          2209.0,
+          1018.0,
+          1519.0,
+          787.0,
+          186.0
+        ]
+      },
+      "loss_class_weights": {
+        "kl": [
+          0.25896817445755005,
+          0.5619456171989441,
+          0.37660345435142517,
+          0.7268877625465393,
+          3.075594902038574
+        ]
+      }
+    }
+  ],
+  "validation_bn": "per_knee",
+  "diagnostic_bn": "running",
+  "inference_bn": "per_knee",
+  "checkpoints": [
+    "kl"
+  ]
+}

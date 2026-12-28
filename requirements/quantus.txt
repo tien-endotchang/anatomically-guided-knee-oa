@@ -1,0 +1,25 @@
+# Independent environment. On Mario install the matching CUDA wheels first.
+# Python 3.11 local reference, Python 3.12 archived Mario stack.
+torch==2.15.0 ; python_version == "3.11"
+torchvision==0.29.2 ; python_version == "3.11"
+torch==2.11.0 ; python_version == "3.12"
+torchvision==0.26.0 ; python_version == "3.12"
+numpy==2.4.6 ; python_version == "3.11"
+numpy==2.4.4 ; python_version == "3.12"
+opencv-python==5.1.0.95 ; python_version == "3.11"
+opencv-python==4.13.0.92 ; python_version == "3.12"
+pandas==3.1.2 ; python_version == "3.11"
+pandas==3.0.3 ; python_version == "3.12"
+scikit-learn==1.9.1 ; python_version == "3.11"
+scikit-learn==1.9.0 ; python_version == "3.12"
+matplotlib==3.11.2 ; python_version == "3.11"
+matplotlib==3.10.9 ; python_version == "3.12"
+tqdm==4.70.1 ; python_version == "3.11"
+tqdm==4.67.3 ; python_version == "3.12"
+scipy==1.17.1
+pydicom==3.0.2
+Pillow==12.2.0 ; python_version == "3.12"
+Pillow==13.0.0 ; python_version == "3.11"
+h5py==3.16.0
+quantus==0.6.0
+scikit-image==0.26.0

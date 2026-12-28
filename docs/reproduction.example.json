@@ -1,0 +1,17 @@
+{
+  "images": "licensed/oai/images",
+  "points": "licensed/oai/points",
+  "most_labels": "licensed/most/MOST_labels.csv",
+  "raw": {
+    "oai_labels": "licensed/oai/kxr_sq_bu00.txt",
+    "most_images": "licensed/most/images",
+    "most_points": "licensed/most/points"
+  },
+  "scheme": "baselines/scheme_c",
+  "tiulpin": "baselines/tiulpin2020",
+  "most_cache": "baselines/roi/most",
+  "hcgn": "baselines/hcgn/kl",
+  "antony": "baselines/densenet_drs/antonycnn/kl",
+  "dense": "baselines/densenet_drs/densenet121/kl",
+  "drs": "baselines/densenet_drs/densenet121_drs/kl"
+}

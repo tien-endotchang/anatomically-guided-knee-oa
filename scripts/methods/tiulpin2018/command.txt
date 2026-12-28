@@ -1,0 +1,57 @@
+Tiulpin 2018 | OAI QC v2 and fixed MOST | Scheme C
+
+Mario: use a separate tmux pane from the repository root after GPU allocation.
+Keep the same checkout and commit throughout both studies. Do not pull or
+switch branches while either is running. Use separate GPUs for concurrent jobs.
+The Mario launcher respects one assigned CUDA_VISIBLE_DEVICES value. If unset,
+it selects physical GPU 1 by UUID. Confirm allocation before starting.
+
+bash -e command_tiulpin2018.txt
+
+Mario job: runs/tiulpin2018_scheme_c_v2
+Live log: runs/tiulpin2018_scheme_c_v2/execution.log (appended on retry)
+Repeat the same command to retry at the same revision. The older
+runs/tiulpin2018_scheme_c directory remains untouched.
+
+For other environments, configure the paths below and use the generic runner:
+bash scripts/methods/tiulpin2018/run.sh all
+
+A successful run ends with Completed. No separate training command is required.
+
+Set the environment variables in docs/baselines.md first. The defaults are
+  PY=$(command -v python3)
+  KNEEOA_OAI_H5=$HOME/kneeoa-data/oai.h5
+  KNEEOA_MOST_H5=$HOME/kneeoa-data/most.h5
+  OAI_ROOT=$HOME/kneeoa-data/oai
+  MOST_ROOT=$HOME/kneeoa-data/most
+  WORKERS=2
+  JOB=<repository root>/runs/tiulpin2018_scheme_c
+
+Use absolute paths for overrides. Use a fresh private JOB with several GB free.
+The runner verifies 8944 OAI and 5376 MOST knees, smoke-tests three seeds
+on CUDA (two updates each, validation only), then trains 5 folds x 3 seeds
+x 50000 updates. It verifies predictions, Grad-CAMs and metrics for both
+single and ensemble on OAI and MOST. Keep the entire JOB on the server,
+including inputs, REVISION, checkpoints and runs/scheme_c/results.
+
+Return only the four aggregate reports privately from the JOB directory:
+  oai_summary.json
+  most_summary.json
+  gpu_summary.json
+  study_summary.json
+Keep per-knee files and logs private. Redact identifiers from error messages.
+
+To resume interrupted training, rerun the same command at the same Git
+commit with the same settings. Completed seeds are checked and reused.
+An unfinished seed restarts. Once results exist, all verifies them only.
+If preprocessing stops, keep the first error and inspect the private
+inputs/<dataset>-build-*/cache/failures.json if present. Older jobs may
+have inputs/<dataset>/failures.json instead. Correct the source problem
+before retrying. Only verified new builds become inputs/oai or inputs/most.
+A retry before training preserves incomplete legacy directories separately.
+Existing complete caches are rechecked. Training retries require intact inputs.
+Use a fresh absolute JOB for a different Git commit and retain the old job.
+For example, after checking out the intended revision:
+export JOB="$PWD/runs/tiulpin2018_scheme_c_$(git rev-parse --short HEAD)"
+Use this same JOB for all stages and retries at that revision.
+Optional stages: prepare, oai, most, gpu, study, scores.

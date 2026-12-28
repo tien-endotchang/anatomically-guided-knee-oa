@@ -1,0 +1,8 @@
+# Python 3.11, local reference. See docs/environments.md for CUDA.
+torch==2.15.0
+scikit-learn==1.9.1
+numpy==2.4.6
+h5py==3.16.0
+pydicom==3.0.2
+opencv-python-headless==5.1.0.95
+Pillow==13.0.0

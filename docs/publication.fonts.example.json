@@ -1,0 +1,34 @@
+{
+  "sans": [
+    "fonts/Arial.ttf",
+    0
+  ],
+  "sb": [
+    "fonts/Arial Bold.ttf",
+    0
+  ],
+  "italic": [
+    "fonts/Arial Italic.ttf",
+    0
+  ],
+  "serif": [
+    "fonts/Cambria.ttc",
+    1
+  ],
+  "bold": [
+    "fonts/Cambriab.ttf",
+    0
+  ],
+  "overview_r": [
+    "fonts/Times New Roman.ttf",
+    0
+  ],
+  "overview_b": [
+    "fonts/Times New Roman Bold.ttf",
+    0
+  ],
+  "overview_i": [
+    "fonts/Times New Roman Italic.ttf",
+    0
+  ]
+}

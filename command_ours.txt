@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Mario, from the repository root: bash -e command_ours.txt
+set -euo pipefail
+umask 077
+cd "$(dirname "${BASH_SOURCE[0]}")"
+[[ $# == 0 ]] || { echo "Usage: bash -e command_ours.txt" >&2; exit 2; }
+
+# See docs/baselines.md for private input paths and the method environment.
+export PY="${PY:-$(command -v python3)}"
+export KNEEOA_OAI_H5="${KNEEOA_OAI_H5:-$HOME/kneeoa-data/oai.h5}"
+export KNEEOA_MOST_H5="${KNEEOA_MOST_H5:-$HOME/kneeoa-data/most.h5}"
+export KNEEOA_RUNS="$PWD/runs/ours_final_qcv2"
+export KNEEOA_SPLIT_DIR="$PWD/manifests/oai/qc_v2"
+export DEVICE=cuda PYTHONUNBUFFERED=1 PYTHONPATH="$PWD/src"
+unset KNEEOA_SMOKE_DIR
+
+job=$KNEEOA_RUNS
+mkdir -p "$job"
+if command -v flock >/dev/null; then
+    exec 9>"$job/.lock"
+    flock -n 9 || { echo "Ours is already running in $job" >&2; exit 1; }
+fi
+
+run_ours() {
+    revision=$(git rev-parse HEAD)
+    echo "=== $(date -u) | Ours QC v2 | $revision ==="
+    echo "Output: $job"
+    changes=$(git status --porcelain -- command_ours.txt src scripts/methods/ours.sh manifests/oai/split_index.csv)
+    if [[ -n "$changes" ]]; then
+        echo "Local changes found. Check git status before running." >&2
+        exit 1
+    fi
+    if [[ -f "$job/REVISION" ]]; then
+        if [[ $(cat "$job/REVISION") != "$revision" ]]; then
+            echo "Different revision. Existing results preserved. Check $job/REVISION." >&2
+            exit 1
+        fi
+    elif [[ -e "$job/ours" ]]; then
+        echo "Existing Ours results without REVISION. Leave them in place and check the original run." >&2
+        exit 1
+    fi
+    "$PY" -V
+    for file in "$KNEEOA_OAI_H5" "$KNEEOA_MOST_H5"; do
+        [[ -r "$file" ]] || { echo "Cannot read $file" >&2; exit 1; }
+    done
+    if [[ ! -f "$job/REVISION" ]]; then
+        printf '%s\n' "$revision" > "$job/REVISION"
+    fi
+    bash scripts/methods/ours.sh all
+    echo "Ours training and inference completed. Upload $job"
+}
+
+run_ours 2>&1 | tee -a "$job/execution.log"

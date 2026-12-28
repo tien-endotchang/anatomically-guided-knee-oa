@@ -1,0 +1,14 @@
+# HCGN baseline (ConvNeXt-Tiny + GAT, 384 px). Python 3.11.
+# Same reference versions as requirements/ours.txt, plus timm and PyTorch Geometric
+# (pure Python; torch_scatter is not needed). See docs/environments.md for CUDA.
+torch==2.15.0
+torchvision==0.29.2
+numpy==2.4.6
+h5py==3.16.0
+scikit-learn==1.9.1
+Pillow==13.0.0
+opencv-python==5.1.0.95
+pydicom==3.0.2
+timm==1.0.32
+torch_geometric==2.8.1
+tqdm==4.70.1

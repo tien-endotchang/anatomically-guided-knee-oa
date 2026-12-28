@@ -1,0 +1,5 @@
+# Exclude the locally restored HCGN sources from git archive. This does not
+# filter clones, tracked files, historical commits or arbitrary directory copies.
+src/kneeoa/methods/hcgn/model.py export-ignore
+src/kneeoa/methods/hcgn/convnext_fcn.py export-ignore
+src/kneeoa/methods/hcgn/torch_edge.py export-ignore

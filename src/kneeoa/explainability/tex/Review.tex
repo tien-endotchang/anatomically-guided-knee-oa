@@ -1,0 +1,46 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage{graphicx,amsmath}
+\DeclareMathSizes{9}{10}{7}{5}
+\DeclareMathSizes{8}{10}{7}{5}
+\usepackage[margin=0.72in,includeheadfoot]{geometry}
+\renewcommand{\thetable}{\Roman{table}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlength{\emergencystretch}{1em}
+\setlength{\abovecaptionskip}{4pt}
+\setlength{\belowcaptionskip}{4pt}
+\makeatletter
+\def\@oddhead{\footnotesize\textbf{OAI \quad / \quad PREDICTED KL GRADE}\hfil Positive HiResCAM \quad / \quad Exploratory analysis}
+\def\@oddfoot{\footnotesize Knee osteoarthritis grading \hfil \thepage}
+\renewenvironment{table*}[1][]{\par\begingroup\def\@captype{table}}{\par\endgroup}
+\renewenvironment{figure*}[1][]{\par\begingroup\def\@captype{figure}}{\par\endgroup}
+\renewcommand\paragraph{\@startsection{paragraph}{4}{\z@}{1.38ex plus .2ex minus .2ex}{-1em}{\normalfont\normalsize\bfseries}}
+\makeatother
+\begin{document}
+\setcounter{table}{3}
+\setcounter{figure}{5}
+\input{tables/Table_IV}
+\medskip
+\input{figures/Figure_6}
+\medskip
+\input{tables/Table_V}
+\clearpage
+\section*{Attribution and evaluation}
+\input{manuscript/Methods}
+\input{manuscript/Figure_notes}
+\clearpage
+\input{figures/Figure_7}
+\input{manuscript/Results}
+\input{manuscript/Discussion}
+\begingroup\footnotesize
+\renewcommand{\refname}{Method references}
+\begin{thebibliography}{3}
+\bibitem{draelos2021hirescam} R. L. Draelos and L. Carin. HiResCAM. arXiv:2011.08891, 2021.
+\bibitem{tiulpin2018knee} A. Tiulpin et al. Automatic knee osteoarthritis diagnosis from plain radiographs. Scientific Reports 8, 1727, 2018.
+\bibitem{hedstrom2023quantus} A. Hedstr\"om et al. Quantus. Journal of Machine Learning Research 24(34), 1--11, 2023.
+\end{thebibliography}\endgroup
+\clearpage
+\renewcommand{\thetable}{S\arabic{table}}\setcounter{table}{0}
+\renewcommand{\thefigure}{S\arabic{figure}}\setcounter{figure}{0}
+\input{supplementary/Supplement_tables}
+\end{document}

@@ -1,0 +1,5 @@
+# Study replay and PDF asset generation on Python 3.11.
+-r quantus.txt
+-r hcgn.txt
+-r tiulpin2020.txt
+reportlab==4.4.10

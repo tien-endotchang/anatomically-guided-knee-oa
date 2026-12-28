@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "Please cite the accompanying manuscript when using this research software."
+title: "Anatomically-Guided Patches for Joint KL and OARSI Grading of Knee Osteoarthritis"
+type: software
+authors:
+  - family-names: Hsieh
+    given-names: Tzu-Tsen
+  - family-names: Chang
+    given-names: Tien-En
+  - family-names: Gharib
+    given-names: Sidney
+  - family-names: Lavoie
+    given-names: Frederic
+  - family-names: Lombaert
+    given-names: Herve
+preferred-citation:
+  type: unpublished
+  title: "Anatomically-Guided Patches for Joint KL and OARSI Grading of Knee Osteoarthritis"
+  authors:
+    - family-names: Hsieh
+      given-names: Tzu-Tsen
+    - family-names: Chang
+      given-names: Tien-En
+    - family-names: Gharib
+      given-names: Sidney
+    - family-names: Lavoie
+      given-names: Frederic
+    - family-names: Lombaert
+      given-names: Herve
+  notes: "Tzu-Tsen Hsieh and Tien-En Chang contributed equally."

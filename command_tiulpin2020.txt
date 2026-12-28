@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Mario: check allocation and nvidia-smi before running in tmux.
+set -euo pipefail
+umask 077
+cd "$(dirname "${BASH_SOURCE[0]}")"
+[[ $# == 0 ]] || { echo "Usage: bash -e command_tiulpin2020.txt" >&2; exit 2; }
+if [[ -z "${CUDA_VISIBLE_DEVICES+x}" ]]; then
+    nvidia-smi
+    read -r -p "Index of an available GPU allocated to you (Enter to cancel): " index
+    [[ "$index" =~ ^[0-9]+$ ]] || { echo "No GPU selected." >&2; exit 2; }
+    CUDA_VISIBLE_DEVICES=$(nvidia-smi -i "$index" --query-gpu=uuid --format=csv,noheader)
+    [[ "$CUDA_VISIBLE_DEVICES" == GPU-* ]] || { echo "Invalid GPU UUID." >&2; exit 2; }
+    export CUDA_VISIBLE_DEVICES
+fi
+[[ -n "${CUDA_VISIBLE_DEVICES:-}" && "$CUDA_VISIBLE_DEVICES" != *,* ]] || {
+    echo "Set CUDA_VISIBLE_DEVICES to one available GPU." >&2; exit 2
+}
+export JOB="$PWD/runs/tiulpin2020_scheme_c"
+# See docs/baselines.md for private input paths and the method environment.
+export PY="${PY:-$(command -v python3)}"
+export KNEEOA_OAI_H5="${KNEEOA_OAI_H5:-$HOME/kneeoa-data/oai.h5}"
+export KNEEOA_MOST_H5="${KNEEOA_MOST_H5:-$HOME/kneeoa-data/most.h5}"
+export OAI_ROOT="${OAI_ROOT:-$HOME/kneeoa-data/oai}"
+export MOST_ROOT="${MOST_ROOT:-$HOME/kneeoa-data/most}"
+export WORKERS=2 PYTHONUNBUFFERED=1 PYTHONFAULTHANDLER=1
+export WEIGHTS="$JOB/weights" PYTHONPATH="$JOB/packages" TIULPIN2020_MARIO=1
+unset KNEEOA_SMOKE_DIR
+mkdir -p "$JOB"
+
+run_study() {
+    echo "=== $(date -u) | Tiulpin 2020 | $(git rev-parse HEAD) ==="
+    echo "CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES | $JOB"
+    df -h "$JOB"
+    if [[ -f "$JOB/study_summary.json" ]]; then
+        bash scripts/methods/tiulpin2020/run.sh verify
+    else
+        nvidia-smi -i "$CUDA_VISIBLE_DEVICES" --query-gpu=uuid,name,memory.used,memory.total,utilization.gpu --format=csv
+        active=$(nvidia-smi -i "$CUDA_VISIBLE_DEVICES" --query-compute-apps=pid --format=csv,noheader)
+        if [[ -n "$active" ]]; then
+            echo "GPU already has compute processes. Check allocation before retrying." >&2
+            exit 1
+        fi
+        bash scripts/methods/tiulpin2020/run.sh all
+    fi
+    echo "Verified Tiulpin 2020. Reports in $JOB"
+    ls -l "$JOB"/{oai,most,gpu,study}_summary.json
+}
+run_study 2>&1 | tee -a "$JOB/execution.log"

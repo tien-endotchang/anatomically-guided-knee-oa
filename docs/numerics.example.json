@@ -1,0 +1,27 @@
+{
+  "oai": "private/oai.h5",
+  "most": "private/most.h5",
+  "models": {
+    "hcgn/kl": "private/hcgn/kl",
+    "densenet_drs/antonycnn/kl": "private/densenet_drs/antonycnn/kl",
+    "dense_single": "private/densenet_drs/densenet121/kl",
+    "densenet_drs/densenet121_drs/kl": "private/densenet_drs/densenet121_drs/kl",
+    "t18_single": "private/scheme_c/results/single/tiulpin2018/kl",
+    "tiulpin2018/kl": "private/scheme_c/results/ensemble/tiulpin2018/kl",
+    "tiulpin2020/kl": "private/tiulpin2020/kl",
+    "joint_a": "private/tiulpin2020/joint_a",
+    "joint_b": "private/tiulpin2020/joint_b",
+    "tiulpin2020/kl_oarsi": "private/tiulpin2020/kl_oarsi",
+    "ours/kl": "private/ours/kl",
+    "ours/kl_oarsi": "private/ours/kl_oarsi"
+  },
+  "ours_ensemble": "private/p0_ensemble/results",
+  "most_oarsi": {
+    "ours": "private/most_oarsi/ours",
+    "tiulpin2020": "private/most_oarsi/tiulpin2020"
+  },
+  "most_seeds": "private/most_aux",
+  "loss": "private/ours_loss_weight",
+  "grid41": "private/grid41",
+  "hirescam": "private/hirescam"
+}

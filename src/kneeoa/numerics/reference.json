@@ -1,0 +1,132 @@
+{
+  "analysis": "H14 input caches, publication bootstrap 10000",
+  "qc": "OAI QC v2",
+  "sources": {
+    "p0": "2a700c3",
+    "ensemble": "05ee3dc",
+    "loss": "aaed8f2",
+    "grid": "7bf239d"
+  },
+  "artifacts": {
+    "kl_classification.csv": {
+      "stage": "kl",
+      "sha256": "6b71b6c83e2a3f30dd841017f04e087e54562a12815352e4e4f2305b5a163323"
+    },
+    "kl_paired.csv": {
+      "stage": "kl",
+      "sha256": "455c97ea8396f958f5a8efe8a7f257e8550bce93c4d0ac99f18dc034b01846dd"
+    },
+    "kl_confusion.csv": {
+      "stage": "kl",
+      "sha256": "9c606c5bc5f6305d4f9c18c876deba731c37eae8d599e53db525c8d3a1948ee9"
+    },
+    "kl_error_by_fold.csv": {
+      "stage": "kl",
+      "sha256": "7ea845bdcb32002cc2e0afd1c361d7eefd181c0b31ae0b89696434d27362790b"
+    },
+    "kl_error_summary.csv": {
+      "stage": "kl",
+      "sha256": "13de53da86540a952cf08c7082f39ad92091c5e829b3d9d05c81250fbb4b89cc"
+    },
+    "oarsi_classification.csv": {
+      "stage": "oarsi",
+      "sha256": "7169436c0337e1d32343a9416ce4f519c0a8ad60ab3c9e207c03f8c982c0c111"
+    },
+    "oarsi_confusion.csv": {
+      "stage": "oarsi",
+      "sha256": "5f264e92eb42ee071bb78853f33dbfa405f0ad7af3576a157d4e1013a560d649"
+    },
+    "cohort_distribution.csv": {
+      "stage": "cohort",
+      "sha256": "fddeb78af7c5d7a8c164052bb2df37e78b7637cb85550df3f5feeda8eb754317"
+    },
+    "split_summary.csv": {
+      "stage": "cohort",
+      "sha256": "759d1831b2014d3e078be92ea9b88317baeeca9036a50bb0d4ecd2318faf23c8"
+    },
+    "constant_predictors.csv": {
+      "stage": "cohort",
+      "sha256": "9b9f1f5b82a119bdf2859bdec1064ab689c3e04460b731dc501da3d524073b6b"
+    },
+    "loss_validation.csv": {
+      "stage": "loss",
+      "sha256": "3f83ac8b7e3e9254ac00dc8a62147ba408e8c2a4194c66796f64fac43eec913c"
+    },
+    "loss_summary.csv": {
+      "stage": "loss",
+      "sha256": "9396deca33acdd88a3f09728ad19aae0dfdbea70261a65e06a2c967a9f2d33eb"
+    },
+    "grid_comparison.csv": {
+      "stage": "grid",
+      "sha256": "0f8d6ea3e4ec504926e9acac71478457d6c17f16c937f8519ecf61ff68c30b75"
+    },
+    "grid_contrasts.csv": {
+      "stage": "grid",
+      "sha256": "f4e69023a69a1cf229b5fc9b259d4441f4d8352ba9143d2d616fe36d86d2fd2d"
+    },
+    "coverage_area.csv": {
+      "stage": "coverage",
+      "sha256": "d04b327a537cf4a3d7a8864eead5b6bb318716fc69162629743a819109109c36"
+    },
+    "coverage_rho.csv": {
+      "stage": "coverage",
+      "sha256": "7ffce09c34b8fe0a57f75b80e898814d5fb74ac50487bb516a32b14a6d2b9341"
+    },
+    "coverage_paired.csv": {
+      "stage": "coverage",
+      "sha256": "797451772fd020766ae419544c0e9079b05b3a9fbbb74f8563856da86fc427bf"
+    },
+    "anatomical_correlations.csv": {
+      "stage": "coverage",
+      "sha256": "0fd440f478319d8f52ac6779bd31d37fc9642ede9baecd88bd53ac74851614d3"
+    },
+    "anatomical_contrasts.csv": {
+      "stage": "coverage",
+      "sha256": "64a94442649ed81dc893ba8a701dd01e7fc6e8282f50c1d5c6181ee0adb26d50"
+    },
+    "anatomical_scaling.csv": {
+      "stage": "coverage",
+      "sha256": "b6d983f92caec6e0715a8d81bd2bfec23d2cc3a724bdd20a768956ce93d740cb"
+    },
+    "quantus_summary.csv": {
+      "stage": "quantus",
+      "sha256": "3042ad3acb3f0fe2a06f968d9229956115449ce8dcefa939f2f6cd01dee06ba0"
+    },
+    "quantus_folds.csv": {
+      "stage": "quantus",
+      "sha256": "6bb96c64a302bbbaf35f0ae16bbb9b3d80d837b11f24d67b245e96a81b1e5ed0"
+    },
+    "quantus_contrasts.csv": {
+      "stage": "quantus",
+      "sha256": "cc49a4db7a22263d01598b11cda2e090edad45650c99dc0592932196c72ade1c"
+    },
+    "quantus_targets.csv": {
+      "stage": "quantus",
+      "sha256": "3f2e684268344c948a600bcfb38b6b96a1d86e7afb9060c7c76c400a9a04c7d9"
+    },
+    "patch_geometry.csv": {
+      "stage": "geometry",
+      "sha256": "0e9c0001db02e7752c2bcaaf35e17ffa0c4a9c9cfda1efe05b6198ea9b7d6201"
+    },
+    "quantus_validity.csv": {
+      "stage": "quantus",
+      "sha256": "74a4b52beb538c1aa2b005f6d66a392be2c151497831b2a1201bcfbd27413a5a"
+    },
+    "kl_by_fit.csv": {
+      "stage": "kl",
+      "sha256": "bb20ec9cd2fb91a8ab831329935758d24e2841a91106823fa699e1a58d82c6a1"
+    },
+    "kl_confusion_by_fit.csv": {
+      "stage": "kl",
+      "sha256": "5cbf83014f5e4b97ce9b60374aad2dd9033131ed80eb86cd9039f477056373ce"
+    },
+    "kl_grade_weights.csv": {
+      "stage": "kl",
+      "sha256": "e01f94e10bc15066c6d71532f4b74a3a02dd26bf85d92cf5fe9362004f118736"
+    },
+    "kl_summary.csv": {
+      "stage": "kl",
+      "sha256": "ce0e6008867cedbc8c915a31f68ae424c3ef71b443fe34163ccf34a5ad561a11"
+    }
+  }
+}

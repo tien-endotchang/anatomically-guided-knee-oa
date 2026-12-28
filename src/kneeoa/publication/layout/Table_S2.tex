@@ -1,0 +1,12 @@
+\begingroup\centering
+\fontsize{8.7}{9.74}\selectfont
+\setlength{\tabcolsep}{1.6pt}\renewcommand{\arraystretch}{1.21}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccccc@{}}\hline
+$\lambda$ & KL accuracy & KL weighted F1 & KL QWK & Mean OARSI QWK & Mean QWK (7 heads) \\
+\hline
+0.2 & \StudyCell{mean}{loss/0.2/kl_acc} & \StudyCell{mean}{loss/0.2/kl_f1} & \StudyCell{mean}{loss/0.2/kl_qwk} & \StudyCell{mean}{loss/0.2/oarsi_qwk} & \StudyCell{mean}{loss/0.2/seven_qwk} \\
+0.5 & \StudyCell{mean}{loss/0.5/kl_acc} & \StudyCell{mean}{loss/0.5/kl_f1} & \StudyCell{mean}{loss/0.5/kl_qwk} & \StudyCell{mean}{loss/0.5/oarsi_qwk} & \StudyCell{mean}{loss/0.5/seven_qwk} \\
+1.0 & \StudyCell{mean}{loss/1.0/kl_acc} & \StudyCell{mean}{loss/1.0/kl_f1} & \StudyCell{mean}{loss/1.0/kl_qwk} & \StudyCell{mean}{loss/1.0/oarsi_qwk} & \StudyCell{mean}{loss/1.0/seven_qwk} \\
+\hline\end{tabular*}\par
+\vspace{2.5pt}\begin{minipage}{\linewidth}\fontsize{8}{9.4}\selectfont\raggedright Validation means $\pm$ population SD over five folds ($\times 100$), seed 42. The KL weight was 1.0. Each OARSI task received weight $\lambda$. All three settings were trained for this analysis. The primary analyses retain the original 0.5 checkpoints.\end{minipage}\par
+\endgroup

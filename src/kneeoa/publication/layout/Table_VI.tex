@@ -1,0 +1,20 @@
+\begingroup\centering
+\fontsize{8.35}{9.35}\selectfont
+\setlength{\tabcolsep}{0.9pt}\renewcommand{\arraystretch}{1.23}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccc@{}}\hline
+Placement & Acc. / Wtd. F1 & QWK & $\Delta$QWK [95\% CI] \\
+\hline
+\multicolumn{4}{l}{\textit{A. KL-only model, KL}} \\
+Grid41 & \StudyCell{score}{grid/kl/grid/acc} / \StudyCell{score}{grid/kl/grid/f1} & \StudyCell{score}{grid/kl/grid/kappa} & \multirow{2}{*}{\StudyCell{gridCI}{grid/kl/paired}} \\
+Anatomical & \StudyCell{score}{grid/kl/anatomical/acc} / \StudyCell{score}{grid/kl/anatomical/f1} & \StudyCell{score}{grid/kl/anatomical/kappa} &  \\
+\hline
+\multicolumn{4}{l}{\textit{B. Joint model, KL}} \\
+Grid41 & \StudyCell{score}{grid/kl_oarsi/grid/acc} / \StudyCell{score}{grid/kl_oarsi/grid/f1} & \StudyCell{score}{grid/kl_oarsi/grid/kappa} & \multirow{2}{*}{\StudyCell{gridCI}{grid/kl_oarsi/paired}} \\
+Anatomical & \StudyCell{score}{grid/kl_oarsi/anatomical/acc} / \StudyCell{score}{grid/kl_oarsi/anatomical/f1} & \StudyCell{score}{grid/kl_oarsi/anatomical/kappa} &  \\
+\hline
+\multicolumn{4}{l}{\textit{C. Joint model, mean OARSI}} \\
+Grid41 & --- & \StudyCell{score}{grid/macro/grid/kappa} & \multirow{2}{*}{\StudyCell{gridCI}{grid/macro/paired}} \\
+Anatomical & --- & \StudyCell{score}{grid/macro/anatomical/kappa} &  \\
+\hline\end{tabular*}\par
+\vspace{2.5pt}\begin{minipage}{\linewidth}\fontsize{8}{9.4}\selectfont\raggedright Five-fit means $\times 100$. Bold marks the higher score. Differences use anatomical minus Grid41 before rounding, with 95\% CIs from 10,000 paired participant resamples. Panel C averages six feature QWKs.\end{minipage}\par
+\endgroup

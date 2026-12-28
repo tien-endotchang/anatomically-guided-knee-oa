@@ -1,0 +1,17 @@
+\paragraph{Attribution target.}
+We applied positive HiResCAM~\cite{draelos2021hirescam} to each fit's predicted Kellgren--Lawrence (KL) grade on the unperturbed knee. The target was its pre-softmax logit $z_c$. For activation $A_{ku}$ in channel $k$ at location $u$, the displayed evidence before interpolation was
+\[
+H_c(u)=\max\left(0,\sum_k A_{ku}\frac{\partial z_c}{\partial A_{ku}}\right).
+\]
+For the two multiple-instance learning (MIL) models, we used the $4\times4$ features of each of 41 patches immediately after the final batch normalization and before rectification. The gradients included the dependence of attention weights on every patch. We selected the KL output of the joint model throughout. OARSI grades served as reference measurements in the anatomical analysis.
+
+In our implementation of Tiulpin et al.~\cite{tiulpin2018knee}, global average pooling over each $10\times10$ branch map precedes a linear classifier. At evaluation, the derivative within a channel is the corresponding class weight divided by 100. Spatial averaging of these gradients gives the same map. Within each fit we selected the target using the sum of three networks' logits and averaged their positive maps.
+
+\paragraph{Anatomical association.}
+We bilinearly interpolated each map to the input grid and projected it into radiograph coordinates. Overlapping patches contributed their mean at each pixel. Within each fit we scaled the projected map to unit peak across the knee and then averaged five fits. We retained each model's own covered pixels, including zeros. In knees with reference KL 2--4 we correlated medial-minus-lateral mean intensity with the corresponding grade difference, excluding tied grades separately for joint space narrowing and osteophytes. Osteophyte grades were summed over the femur and tibia on each side. Six regional correlations retained zero grades and ties. We used Spearman correlations with midranks. Supplementary analyses divided each five-fit map by its spatial mean or maximum over its coverage.
+
+\paragraph{Perturbation analysis.}
+We evaluated four measures on each fit's peak-scaled native input grid using Quantus~\cite{hedstrom2023quantus} 0.6.0 with whole-knee adaptations. We used the Gini coefficient for sparseness. For faithfulness we computed the within-knee Pearson correlation between removed attribution mass and the decrease in predicted-class probability across 100 random masks. Each mask replaced 256 MIL or 816 Tiulpin input locations with the training-fold mean. Sensitivity was the mean relative $L_2$ change in attribution over ten uniform noise draws within $\pm0.005$ before standardization. We kept the clean target fixed through perturbations. Cross-class structural similarity (SSIM) averaged comparisons with the four alternative KL targets across native input planes using $7\times7$ windows. We used common finite observations within each metric and fit, then summarized five equally weighted fit means.
+
+\paragraph{Uncertainty.}
+We formed pointwise 95\% percentile intervals from 2,000 paired participant bootstrap samples, retaining both knees and all fits together. The intervals condition on the fitted models and do not adjust for multiple comparisons or the selection of the attribution method after test-set exploration.

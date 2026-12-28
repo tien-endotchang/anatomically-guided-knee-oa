@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Mario, from the repository root. Everything in one go (asks for one GPU; best in tmux):
+#   bash -e command_hcgn.txt all          # packages, prepare, train + tests, check, pack results
+# Or step by step, each in its own tmux window. Run prepare once, first:
+#   bash -e command_hcgn.txt prepare
+#   bash -e command_hcgn.txt train        # five folds, then tests on OAI and MOST
+# test reruns only the tests (OAI, then MOST) of the trained folds:
+#   bash -e command_hcgn.txt test
+# Rerunning a job skips verified complete folds and inference outputs. Partial outputs
+# are never overwritten: the job stops and names them.
+# Activate the HCGN environment or set PY to its Python executable.
+# (docs/hcgn.md, Running).
+set -euo pipefail
+# tee hides the terminal from Python: pass its width on so the progress bar stays on one line.
+export COLUMNS="${COLUMNS:-$(tput cols 2>/dev/null || echo 80)}"
+umask 077
+cd "$(dirname "${BASH_SOURCE[0]}")"
+usage() {
+    sed -n '2,12p' "${BASH_SOURCE[0]}" >&2
+    exit 2
+}
+[[ $# == 1 ]] || usage
+action=$1
+case "$action" in all|prepare|train|test) name=$action ;; *) usage ;; esac
+
+export JOB="$PWD/runs/hcgn_qcv2"
+# See docs/baselines.md for private input paths and the method environment.
+export PY="${PY:-$(command -v python3)}"
+export KNEEOA_OAI_H5="${KNEEOA_OAI_H5:-$HOME/kneeoa-data/oai.h5}"
+export KNEEOA_MOST_H5="${KNEEOA_MOST_H5:-$HOME/kneeoa-data/most.h5}"
+export KNEEOA_RUNS="$JOB"
+export KNEEOA_SPLIT_DIR="$JOB/splits_qc_v2"
+export ROI_DIR="$JOB/inputs"
+# Same DICOM and BoneFinder sources as command_densenet_drs.txt.
+export OAI_IMAGES="${OAI_IMAGES:-${OAI_ROOT:-$HOME/kneeoa-data/oai}/V00}"
+export OAI_POINTS="${OAI_POINTS:-$OAI_IMAGES/bonefinder_pts}"
+export MOST_ROOT="${MOST_ROOT:-$HOME/kneeoa-data/most}"
+export TORCH_HOME="$JOB/torch_home"   # ConvNeXt-T ImageNet-22k weights, kept with the job
+export DEVICE=cuda PYTHONUNBUFFERED=1 PYTHONFAULTHANDLER=1 PYTHONPATH="$PWD/src"
+unset KNEEOA_SMOKE_DIR DEBUG SAMPLE EPOCHS BATCH_SIZE
+mkdir -p "$JOB/logs" "$JOB/locks"
+
+# One GPU per training or test job.
+if [[ "$action" != prepare ]]; then
+    if [[ -z "${CUDA_VISIBLE_DEVICES+x}" ]]; then
+        nvidia-smi
+        read -r -p "Index of an available GPU allocated to you (Enter to cancel): " index
+        [[ "$index" =~ ^[0-9]+$ ]] || { echo "No GPU selected." >&2; exit 2; }
+        CUDA_VISIBLE_DEVICES=$(nvidia-smi -i "$index" --query-gpu=uuid --format=csv,noheader)
+        [[ "$CUDA_VISIBLE_DEVICES" == GPU-* ]] || { echo "Invalid GPU UUID." >&2; exit 2; }
+        export CUDA_VISIBLE_DEVICES
+    fi
+    [[ -n "${CUDA_VISIBLE_DEVICES:-}" && "$CUDA_VISIBLE_DEVICES" != *,* ]] || {
+        echo "Set CUDA_VISIBLE_DEVICES to one available GPU." >&2; exit 2
+    }
+fi
+
+# The same job cannot run twice at once. Different jobs can.
+if command -v flock >/dev/null; then
+    exec 9>"$JOB/locks/$name.lock"
+    flock -n 9 || { echo "$name is already running" >&2; exit 1; }
+fi
+
+run_job() {
+    revision=$(git rev-parse HEAD)
+    echo "=== $(date -u) | HCGN $name | $revision ==="
+    echo "Output: $JOB | CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-none}"
+    changes=$(git status --porcelain -- command_hcgn.txt src scripts/methods/hcgn.sh \
+        requirements manifests/oai/split_index.csv)
+    if [[ -n "$changes" ]]; then
+        echo "Local changes found. Check git status before running." >&2
+        exit 1
+    fi
+    if [[ -f "$JOB/REVISION" ]]; then
+        if [[ $(cat "$JOB/REVISION") != "$revision" ]]; then
+            echo "Different revision. Existing results preserved. Check $JOB/REVISION." >&2
+            exit 1
+        fi
+    elif [[ -e "$JOB/hcgn" || -e "$ROI_DIR" ]]; then
+        echo "Existing results without REVISION. Leave them in place and check the original run." >&2
+        exit 1
+    else
+        printf '%s\n' "$revision" > "$JOB/REVISION"
+    fi
+    [[ -x "$PY" ]] || { echo "No Python at $PY. Set up the HCGN environment first (docs/hcgn.md)." >&2; exit 1; }
+    "$PY" -V
+    "$PY" -c 'import torch, torchvision, sklearn, cv2, pydicom, PIL, h5py, timm, torch_geometric, numpy as np
+print("torch", torch.__version__, "cuda", torch.version.cuda, "available", torch.cuda.is_available())
+print("torchvision", torchvision.__version__, "sklearn", sklearn.__version__, "opencv", cv2.__version__,
+      "pydicom", pydicom.__version__, "Pillow", PIL.__version__, "h5py", h5py.__version__, "numpy", np.__version__)
+print("timm", timm.__version__, "torch_geometric", torch_geometric.__version__)'
+    for file in "$KNEEOA_OAI_H5" "$KNEEOA_MOST_H5"; do
+        [[ -r "$file" ]] || { echo "Cannot read $file" >&2; exit 1; }
+    done
+    if [[ "$action" != prepare ]]; then
+        "$PY" -c 'import torch; assert torch.cuda.is_available()' || {
+            echo "torch $("$PY" -c 'import torch; print(torch.__version__, "CUDA", torch.version.cuda)') cannot use the GPU." \
+                 "Check nvidia-smi and the torch build in docs/hcgn.md (Running)." >&2; exit 1
+        }
+        nvidia-smi -i "$CUDA_VISIBLE_DEVICES" --query-gpu=uuid,name,memory.used,memory.total,utilization.gpu --format=csv
+    fi
+
+    if [[ "$action" == prepare || "$action" == all ]]; then
+        for dir in "$OAI_IMAGES" "$OAI_POINTS" "$MOST_ROOT/preprocess_Knee_Radiographs" \
+                   "$MOST_ROOT/preprocess_Points_Knee_Radiographs"; do
+            [[ -d "$dir" ]] || { echo "Cannot read $dir" >&2; exit 1; }
+        done
+        df -h "$JOB"
+        # Existing complete caches are rechecked and reused, never replaced.
+        bash scripts/methods/hcgn.sh prepare
+    fi
+    if [[ "$action" == train || "$action" == all ]]; then
+        bash scripts/methods/hcgn.sh train
+    fi
+    if [[ "$action" != prepare ]]; then
+        bash scripts/methods/hcgn.sh test
+    fi
+    if [[ "$action" == all ]]; then
+        # Shared evaluator check, then the results to send back (no images, weights or checkpoints).
+        bash scripts/evaluation/classification.sh --check --runs "$JOB" --models hcgn/kl \
+            --out "$JOB/evaluation_$(date +%Y%m%d_%H%M%S)"
+        archive="$HOME/hcgn_qcv2_results.tgz"
+        tar czf "$archive" -C "$(dirname "$JOB")" --exclude='*/roi' --exclude='*/torch_home' \
+            --exclude='best.pt' --exclude='best.tmp' --exclude='*.lock' --warning=no-file-changed \
+            "$(basename "$JOB")" || [[ $? == 1 ]]   # 1: this job's log grew while packing
+        echo "=== $(date -u) | all completed. Send $archive ($(du -h "$archive" | cut -f1)) to private storage ==="
+    else
+        echo "=== $(date -u) | $name completed. Upload $JOB when all jobs are done ==="
+    fi
+}
+
+# pipefail keeps the job's exit code through tee.
+run_job 2>&1 | tee -a "$JOB/logs/$name.log"
