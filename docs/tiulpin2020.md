@@ -2,8 +2,9 @@
 
 This implementation adapts [Diagnostics 10, 932](https://doi.org/10.3390/diagnostics10110932)
 and the [authors' reference implementation](https://github.com/imedslab/KneeOARSIGrading/tree/fb5ddb7a2ff36dfb7b429a7b2739854d94568003)
-to the [shared evaluation](experiments.md). The authors restrict commercial use of their
-code and weights. This repository contains no author checkpoints or patient data.
+to the [shared evaluation](experiments.md). The [upstream terms](../THIRD_PARTY_NOTICES.md#kneeoarsigrading-2020)
+exclude commercial use of their code and pretrained models. This comparison
+uses separately obtained ImageNet weights and locally trained checkpoints.
 
 ## Study design
 

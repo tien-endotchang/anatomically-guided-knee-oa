@@ -14,11 +14,23 @@ landmarks may expose individual participants. Review the permission to share
 any derived material separately. Do not distribute the BoneFinder application,
 landmark models, third-party checkpoints, fonts or journal template with this code.
 
-The portable QC v2 index contains the original split and validation fold per
-eligible row, including exclusions. It requires the local H5 order to restore
-knee IDs. The cohort manifest holds aggregate digests. Use these files under the applicable data
-access agreements. The author workflow also requires the approved image
-selection and the original numerical references.
+## OAI split and data access
+
+The [QC v2 index](../manifests/oai/split_index.csv) has 8,953 ordered rows.
+The two fields are `original_split` and `validation_fold`. Nine rows mark
+landmark exclusions. There are no identifiers, images or clinical grades
+in the index. The [restore command](inputs.md) matches the rows to knees
+in a compatible local HDF5 file. Treat the expanded JSON files as private.
+The separate [cohort manifest](../manifests/cohorts.json) contains digests.
+
+Obtain [OAI](https://www.oaiknowledgebase.com/about/FAQs/) and
+[MOST](https://agingresearchbiobank.nia.nih.gov/studies/most/details) data
+through the appropriate access process. Follow the agreement for your data
+source. The code license does not establish permission to redistribute the
+ordered split or other derived materials. For NDA recipients, see the
+[Data Use Certification, sections 1 and 3](https://nda.nih.gov/ndapublicweb/Documents/NDA%2BData%2BAccess%2BRequest%2BDUC%2BFINAL.pdf#page=3)
+on access and subject-level derived data. The author workflow also requires
+the approved image selection and the original numerical references.
 
 ## Source and output handling
 

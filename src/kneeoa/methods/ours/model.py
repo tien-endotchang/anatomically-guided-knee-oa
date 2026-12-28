@@ -139,7 +139,7 @@ class MILAggregator(nn.Module):
         return att_scores, aggregated_features # ADDED
 
 
-# Use the code from https://github.com/imedslab/KneeOARSIGrading
+# Multi-head design adapted from Tiulpin and Saarakkala (2020). See THIRD_PARTY_NOTICES.md.
 class MultiTaskHead(nn.Module):
     def __init__(self, n_feats, class_counts):
         super().__init__()

@@ -6,16 +6,13 @@ every 500 updates. Use the shared OAI folds and one validation-selected model pe
 See [Tiulpin et al. 2018](https://doi.org/10.1038/s41598-018-20132-7) and the
 [original experiment launcher](https://github.com/imedslab/DeepKnee/blob/53b6d5745a2d6cb3344bd6465cf42317592d2c6e/run_experiments_own.sh).
 
+The [upstream research-use terms and shared augmentation credits](../THIRD_PARTY_NOTICES.md#deepknee-2018)
+also apply when reviewing sources for this comparison. We train the study
+models locally. No upstream study weights are included.
+
 ## One-command study from a Git checkout
 
-For a configured GPU server, see the [run instructions and paths](../scripts/methods/tiulpin2018/command.txt).
-On Mario, run `bash -e command_tiulpin2018.txt` from the repository root.
-This uses `runs/tiulpin2018_scheme_c_v2/` and appends to `execution.log`.
-It uses the single GPU specified by `CUDA_VISIBLE_DEVICES`, or physical GPU 1
-by UUID if that variable is unset. Confirm the allocation first.
-Keep the checkout at a fixed commit while either study is running.
-
-For other environments, set the [baseline paths](baselines.md#local-paths) and run the generic entry point.
+Set the [baseline paths](baselines.md#local-paths) and run the generic entry point.
 
 ```bash
 bash scripts/methods/tiulpin2018/run.sh all
@@ -28,6 +25,18 @@ Keep the checkout unchanged for the duration of the experiment and any retries.
 Use a new `JOB` when changing revisions. For a CPU-only validation smoke, set
 `PY`, `KNEEOA_OAI_H5`, `OAI_IMAGES` and `OAI_POINTS` to local paths, choose a
 separate `JOB` and replace `all` with `local`.
+
+<details>
+<summary>Historical training server</summary>
+
+For a configured GPU server, see the [run instructions and paths](../scripts/methods/tiulpin2018/command.txt).
+On the original training server (Mario), the study used `bash -e command_tiulpin2018.txt` from the repository root.
+This uses `runs/tiulpin2018_scheme_c_v2/` and appends to `execution.log`.
+It uses the single GPU specified by `CUDA_VISIBLE_DEVICES`, or physical GPU 1
+by UUID if that variable is unset. Confirm the allocation first.
+Keep the checkout at a fixed commit during the run.
+
+</details>
 
 The following sections describe the individual steps for manual runs.
 
