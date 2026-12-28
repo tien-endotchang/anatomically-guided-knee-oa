@@ -18,7 +18,7 @@ We compare anatomical placement with a regular grid of 41 patches, vary the
 OARSI loss weight and use HiResCAM to study which regions contribute to the
 predicted KL grade.
 
-[Model code](src/kneeoa/methods/ours/) · [Study settings](docs/training-revisions.md) · [Tables and figures](#results-and-manuscript-guide) · [Citation](CITATION.cff)
+[Model code](src/kneeoa/methods/ours/model.py) · [Study settings](docs/training-revisions.md) · [Tables and figures](#results-and-manuscript-guide) · [Citation](CITATION.cff)
 
 Table II reports the following single-model KL scores. Values are mean ±
 population SD of quadratic weighted kappa multiplied by 100 over five fits.
