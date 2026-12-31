@@ -37,6 +37,7 @@ from kneeoa.config import RUNS
 from kneeoa.data.cv_protocol import digest, fold_ids, load_protocol
 from kneeoa.environment import record as record_environment
 from kneeoa.evaluation.classification import score
+from kneeoa.methods.staging import staged_directory
 
 from . import custom_models, debug
 from .dataset import fold_datasets
@@ -46,8 +47,10 @@ STUDY = dict(epochs=75, selection="val_acc", batch_size=64, seed=SEED, lr=1e-3, 
              step_size=5, gamma=0.95)
 
 MODELS = {
-    "densenet121": lambda: custom_models.densenet121_model(num_class=5, use_pretrained=True),
-    "antonycnn": lambda: custom_models.AntonyCnn(num_classes=5),
+    "densenet121": lambda *, for_training=True: custom_models.densenet121_model(
+        num_class=5, use_pretrained=for_training
+    ),
+    "antonycnn": lambda *, for_training=True: custom_models.AntonyCnn(num_classes=5),
 }
 
 
@@ -221,7 +224,10 @@ def main():
         if args.skip_complete and fold_complete(out / f"fold{fold}", identity):
             print(f"Skipping complete fold {fold}: {out / f'fold{fold}'}", flush=True)
             continue
-        fit(args.roi, protocol, fold, identity, out / f"fold{fold}", args.workers, device)
+        with staged_directory(out / f"fold{fold}") as work:
+            fit(args.roi, protocol, fold, identity, work, args.workers, device)
+            if not fold_complete(work, identity):
+                raise RuntimeError(f"Missing completed fold {fold}")
 
 
 if __name__ == "__main__":

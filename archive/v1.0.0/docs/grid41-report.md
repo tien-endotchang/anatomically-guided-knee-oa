@@ -1,11 +1,11 @@
 # Historical Grid41 placement report
 
-For new training see [Grid41](grid41.md). For the revised paper see [Table VI and Table S7](publication.md).
+For new training see [Grid41](../../../docs/grid41.md). For the revised paper see [Table VI and Table S7](../../../docs/publication.md).
 The S10–S13 references below apply to the earlier standalone report only.
 
 The two grid models were trained on the dedicated experiment branch at
 7bf239dae8b176dc249ac59e43618deb3856054f using the P0 plans from 2a700c3.
-These are historical identifiers. Use [the integrated training entry point](grid41.md) for a new run on the same QC v2 split.
+These are historical identifiers. Use [the integrated training entry point](../../../docs/grid41.md) for a new run on the same QC v2 split.
 
 In the full private manuscript config, set the optional key `grid41` to the
 unpacked grid result root containing P0_kl_s42 and P0_kl_oarsi_s42. Keep the

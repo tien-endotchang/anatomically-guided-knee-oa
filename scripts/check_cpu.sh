@@ -21,4 +21,6 @@ do
     bash "$entry" --help >/dev/null
 done
 python3 -B -m kneeoa.evaluation.most_oarsi --help >/dev/null
+python3 -B -m kneeoa.evaluation.most_export --help >/dev/null
+python3 -B -m kneeoa.numerics.most_overlap --help >/dev/null
 python3 -B -m unittest discover -s tests -v

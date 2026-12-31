@@ -27,7 +27,27 @@ def format_ci(ci, digits, pad=False, signed=True):
     return "$" + center + r"\;[" + bound(ci["low"]) + sep + bound(ci["high"]) + "]$"
 
 
+def mode_note(modes):
+    """Report nonzero modes from the observed grade distributions in Table S3."""
+    exceptions = [(ds.upper(), feature.upper(), grade, acc)
+                  for (ds, feature), (grade, acc) in modes.items() if grade != 0]
+    if not exceptions:
+        return ("Grade~0 was the most frequent reference grade for every feature in both cohorts. "
+                "Always predicting grade~0 yielded zero QWK.")
+    if len(exceptions) == 1:
+        ds, feature, grade, acc = exceptions[0]
+        return (f"Grade~0 was the most frequent reference grade except for {feature}\n"
+                f"on {ds}, where always predicting grade~{grade} yielded {acc:.2f}\\% accuracy.\n"
+                "Both constant predictors had zero QWK.")
+    details = ", ".join(f"{feature} on {ds} (grade~{grade}, {acc:.2f}\\%)"
+                        for ds, feature, grade, acc in exceptions)
+    return ("Exceptions to grade~0 as the most frequent reference grade "
+            f"(grade and accuracy) were {details}. All constant predictors had zero QWK.")
+
+
 def display(kind, v):
+    if kind == "modeNote":
+        return mode_note(v)
     if kind == "n":
         return "NA" if v is None else f"{v:,}"
     if kind == "pair":
@@ -82,6 +102,8 @@ def render(values, destination, layout=LAYOUT):
 
     for template in sorted(layout.glob("Table_*.tex")):
         content = TOKEN.sub(expand, template.read_text(encoding="utf-8"))
+        # Preserve explicit spaces at line ends in the author proof across editors.
+        content = content.replace(r"\StudySpace{}", " ")
         require(r"\StudyCell" not in content, "Invalid cell in " + template.name)
         (destination / template.name).write_text(content, encoding="utf-8")
     require(used == set(values), f"Unused values: {sorted(set(values) - used)}")

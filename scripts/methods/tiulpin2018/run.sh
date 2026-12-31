@@ -3,6 +3,7 @@ set -euo pipefail
 umask 077
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
+source "$repo/scripts/methods/baseline.sh"
 # See docs/baselines.md for private input paths and the method environment.
 py="${PY:-$(command -v python3)}"
 export PYTHONPATH="$repo/src" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
@@ -14,6 +15,9 @@ export MOST_ROOT="${MOST_ROOT:-$HOME/kneeoa-data/most}"
 export KNEEOA_SPLIT_DIR="$JOB/splits_qc_v2" KNEEOA_RUNS="$JOB/runs"
 export WORKERS="${WORKERS:-2}"
 if ! "$py" -V; then echo "Set PY to the active method environment's Python path" >&2; exit 1; fi
+if [[ "${1:-}" != local ]]; then
+    baseline_clean_checkout "$repo"
+fi
 check() { "$py" -B -u "$here/check.py" "$1"; }
 mkdir -p "$JOB"
 if command -v flock >/dev/null; then
@@ -34,6 +38,11 @@ else
     printf '%s\n' "$revision" > "$JOB/REVISION"
 fi
 export KNEEOA_REVISION="$revision"
+case "${1:-}" in
+    all|study)
+        if [[ ! -e "$KNEEOA_RUNS/scheme_c/results" ]]; then baseline_check_gpu "$py"; fi ;;
+    gpu) baseline_check_gpu "$py" ;;
+esac
 echo "Tiulpin 2018 $revision | $JOB"
 verify() { "$py" -B "$here/verify.py" "$1"; }
 study() {

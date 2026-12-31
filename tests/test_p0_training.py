@@ -4,12 +4,14 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import h5py
 import numpy as np
 import torch
 
 from kneeoa.data.generate_cv_folds import generate_protocol
+from kneeoa.data.cv_protocol import digest
 from kneeoa.methods.ours import p0_study as study
 
 
@@ -34,6 +36,25 @@ def fixture(root):
 
 
 class P0Training(unittest.TestCase):
+    def test_pinned_templates_need_no_historical_directories(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(study, "ROOT", Path(tmp)):
+            target = Path(tmp) / "experiments/p0"
+            target.mkdir(parents=True)
+            source = Path(__file__).resolve().parents[1] / "experiments/p0"
+            for task in study.TASKS:
+                name = f"{task}.json"
+                (target / name).write_bytes((source / name).read_bytes())
+            for plan in study.plans():
+                self.assertEqual(digest(plan), study.PLANS[plan["task"]])
+                self.assertFalse((Path(tmp) / plan["source_config"]).exists())
+                path = target / (plan["task"] + ".json")
+                for field, value in [("state", "completed"), ("training_commit", "new"), ("seed", 21)]:
+                    with self.subTest(task=plan["task"], field=field):
+                        path.write_text(json.dumps(dict(plan, **{field: value})))
+                        with self.assertRaisesRegex(ValueError, "P0 settings changed"):
+                            study.plans()
+                path.write_bytes((source / path.name).read_bytes())
+
     def test_selection_and_resumption(self):
         old = torch.get_num_threads()
         self.addCleanup(torch.set_num_threads, old)
@@ -56,6 +77,10 @@ class P0Training(unittest.TestCase):
             for plan in plans:
                 folder = study.verify_training(out, plan, cv, True)
                 cfg = study.read(folder / "config.json")
+                self.assertTrue(folder.is_relative_to(out))
+                self.assertEqual(cfg["git_commit"], "fixture")
+                self.assertEqual(cfg["settings_sha256"], digest(plan))
+                self.assertEqual(study.read(folder.parent / "settings.json"), plan)
                 self.assertEqual(cfg["inference_bn"], "per_knee")
                 self.assertEqual(cfg["validation_bn"], "per_knee")
                 study.evaluate(out, plan, cv, "oai", h5, cv["test_ids"], "cpu", True)

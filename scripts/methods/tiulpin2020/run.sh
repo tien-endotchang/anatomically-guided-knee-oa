@@ -6,6 +6,7 @@ case "${1:-}" in
     *) echo "Expected local, prepare, gpu, study, all or verify"; exit 2 ;;
 esac
 repo="$(cd "$(dirname "$0")/../../.." && pwd)"
+source "$repo/scripts/methods/baseline.sh"
 # See docs/baselines.md for private input paths and the method environment.
 py="${PY:-$(command -v python3)}"
 export JOB="${JOB:-$repo/runs/tiulpin2020_scheme_c}"
@@ -24,7 +25,7 @@ if command -v flock >/dev/null; then
 fi
 revision="$(git -C "$repo" rev-parse HEAD)"
 if [[ "${1:-}" != local ]]; then
-    [[ -z "$(git -C "$repo" status --porcelain --untracked-files=normal)" ]] || { echo 'Use a clean checkout'; exit 1; }
+    baseline_clean_checkout "$repo"
     if [[ -e "$JOB/REVISION" ]]; then
         [[ "$(cat "$JOB/REVISION")" == "$revision" ]] || { echo 'Revision changed. Use a fresh JOB.'; exit 1; }
     else
@@ -34,15 +35,15 @@ else
     revision="$revision-local"
 fi
 export KNEEOA_REVISION="$revision"
-if [[ "${TIULPIN2020_MARIO:-0}" == 1 ]]; then
-    "$py" -B -u "$repo/scripts/methods/tiulpin2020/mario.py" "$1"
-fi
 if [[ "$1" == verify ]]; then
     exec "$py" -B -m kneeoa.methods.tiulpin2020.verify
 fi
 if [[ "$1" != local && -e "$JOB/study_summary.json" ]]; then
     echo "Study already complete. Use verify or a fresh JOB."
     exit 1
+fi
+if [[ "$1" == all || "$1" == study || "$1" == gpu ]]; then
+    baseline_check_gpu "$py"
 fi
 echo "Tiulpin 2020 $revision $JOB"
 "$py" -B -u -m kneeoa.methods.tiulpin2020.study "${1:?Specify local, prepare, gpu, study or all}"

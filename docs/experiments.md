@@ -1,98 +1,188 @@
-# Experiment map
+# Grading experiments and evaluation
 
-The [manuscript guide](../README.md#results-and-manuscript-guide) uses printed
-figure and table numbers. Use the [publication workflow](publication.md) for the
-paper layouts. Standalone diagnostic reports retain their original filenames.
-
-| Output | Analysis |
-| --- | --- |
-| Table I | OAI training/validation, OAI test and MOST grade distributions |
-| Table II | Model sizes, KL performance and paired comparisons |
-| Table III | Feature-specific OARSI agreement on OAI and MOST |
-| Table IV | Native coverage, two compartment contrasts and six regional correlations, OAI KL 2–4 |
-| Table V | Four Quantus measures for predicted KL, all OAI test grades |
-| Table VI | Anatomical placement minus Grid41 on OAI |
-| Figures 1–4 | Workflow and anatomical schematics |
-| Figures 5–6 | Single-model KL and OARSI confusion matrices on OAI |
-| Figure 7 | Five-fit HiResCAM display, nine fixed OAI knees |
-| Figures S1–S2 | MOST KL matrices and Tiulpin 2020 B on OAI |
-
-See the [HiResCAM guide](hirescam.md) for the three attribution models.
+This guide covers the KL and OARSI comparisons in Tables II–III, S3 and S6
+and the confusion matrices in Figures 5–6, S1 and S2. See the
+[manuscript guide](../README.md#results-and-manuscript-guide) for the other experiments.
 
 ## Classification
 
-[Tiulpin 2018](tiulpin2018.md) uses the three-seed ensemble within each fold for the main comparison. Report seed 42 separately.
+### Single models and ensembles
 
-[Tiulpin 2020](tiulpin2020.md) contributes the KL-only SE-ResNet-50 and
-the same-fold joint ensemble. Table III uses the ensemble's six feature heads.
-The SE-ResNet-50 joint component is available separately for a comparison
-that holds the encoder architecture fixed.
+Table II reports KL grading for **14 configurations** on OAI and MOST.
+Each fold includes nine single models and five ensembles. Joint models
+predict KL and six OARSI grades.
 
-Use the same patient-grouped OAI development folds for every model.
-Each selected fold checkpoint predicts the full fixed OAI test set and MOST without fine-tuning.
-Score each fold separately before computing the arithmetic mean and population standard deviation (ddof 0).
-Use accuracy, support-weighted F1 with zero_division=0, and quadratic weighted Cohen's kappa.
-CSV means and SDs are percentages. JSON values are fractions.
-For Figure 5, sum the five raw confusion matrices and normalize each true-grade row.
-All five folds have identical test support, so this equals averaging row-normalized matrices.
+| Method | Single models | Ensembles within each fold |
+| --- | --- | --- |
+| [HCGN](hcgn.md) | KL-only | — |
+| [AntonyCNN](densenet_drs.md) | KL-only | — |
+| [DenseNet121](densenet_drs.md) | KL-only | DenseNet121-DRS |
+| [Tiulpin 2018](tiulpin2018.md) | KL-only | Three-seed ensemble |
+| [Tiulpin 2020](tiulpin2020.md) | KL-only, joint A and joint B | Joint A+B |
+| [Our models](p0.md) | KL-only and joint | One [three-seed ensemble](p0.md#three-seed-ensemble) per task setting |
 
-Run `scripts/evaluation/classification.sh` without a model filter for the eight-configuration classification check. Use the [publication workflow](publication.md) for the full tables.
-A missing model or fold stops the run. For partial comparisons, specify `--models` and optionally
-`--datasets oai` or `--datasets most`. Only selected outputs appear. See the [baseline guides](baselines.md) for the method-specific runs roots.
-The CSVs contain scores, not architecture metadata or manuscript formatting.
+For DenseNet121-DRS, Tiulpin 2018 and our models, we summed the logits of
+three networks trained with seeds 21, 42 and 84 in the same fold. The
+corresponding single models used seed 42. For Tiulpin 2020, we averaged
+the logits of SE-ResNet-50 (A) and SE-ResNeXt-50 (B) for joint grading.
+We scored each ensemble within its fold before averaging metrics across folds.
+
+Figure 5 shows the OAI KL confusion matrices for eight single models.
+Figure S2 shows Tiulpin 2020 B on OAI. Figure S1 covers all 14 configurations
+on MOST. The [attribution analysis](hirescam.md) compares our two single
+models with the Tiulpin 2018 ensemble.
+
+### OARSI grading
+
+We compared **five joint configurations** on both cohorts. The single
+models were Tiulpin 2020 A, Tiulpin 2020 B and our joint model. The ensembles
+were A+B and our three-seed joint ensemble.
+
+Table III reports quadratic weighted kappa (QWK) for each feature. Table S6
+reports accuracy and weighted F1. Table S3 compares overall accuracy with
+always predicting grade 0. Figure 6 shows the six OAI confusion matrices
+for our single joint model.
+
+## Evaluation metrics
+
+All five folds used the same test knees in each cohort. For each OARSI
+feature, we retained grade 0 and excluded missing or invalid grades.
+All five joint configurations were scored on the same knees for that feature.
+
+- **Grading scores.** We calculated overall accuracy, weighted F1 and QWK
+  separately in each fold, then reported the arithmetic mean and population
+  standard deviation (`ddof=0`) across folds. The [scoring code](../src/kneeoa/evaluation/classification.py)
+  weights each grade's F1 by its reference count (`zero_division=0`) and
+  uses Cohen's kappa with `weights="quadratic"`.
+- **Confusion matrices.** For Figures 5–6, S1 and S2, we pooled prediction
+  counts across folds and divided each row by the total count for that
+  reference grade. Diagonal entries give recall for each grade.
+
+## Recompute metrics from saved predictions
+
+For the **complete comparison**, follow the [independent study workflow](reproduction.md).
+It covers all 14 KL and five joint configurations. Its `most-t20` and `most-ours`
+stages verify the [joint outputs saved during MOST evaluation](most-oarsi.md).
+The [publication workflow](publication.md) builds manuscript tables and
+figures from retained study results.
+
+### Individual model checks
+
+The [classification script](../scripts/evaluation/classification.sh) scores
+saved predictions without loading weights. It handles **KL on both cohorts
+and OARSI on OAI**. The standard MOST files contain KL only.
+Use the full workflow to score the separate seven-head outputs.
+
+After [training and evaluating our models on OAI](../README.md#train-and-evaluate),
+keep `out` set to the same run directory. From the repository root, activate
+the [evaluation environment](environments.md#environments-by-task) with the packages in
+[requirements/evaluation.txt](../requirements/evaluation.txt), including
+Matplotlib for the OAI plots. Choose a fresh private report directory each time.
+
+```bash
+(
+  set -e
+  out="${out:-$HOME/kneeoa-private/primary-01}"
+  reports="$HOME/kneeoa-private/grading-check-01"
+  export PY="$(command -v python)"
+  for task in kl kl_oarsi; do
+    bash scripts/evaluation/classification.sh \
+      --runs "$out/P0_${task}_s42/attempt_01" \
+      --models "ours/$task" --datasets oai --check \
+      --out "$reports/$task"
+  done
+)
+```
+
+The two training runs have separate directories, so the loop checks each
+one separately. After [MOST inference](../README.md#most-kl-grading), omit
+`--datasets oai` to check both cohorts or use `--datasets most` for MOST alone.
+Change `reports` before rerunning. Each `--out` directory must be new.
+
+The evaluator expects five [prediction files](output_format.md#check-one-fold) under
+`<runs>/<model>/<dataset>/`. It checks the knee IDs, reference grades,
+probabilities and predicted grades. If `metrics.json` is present, it also
+checks the recorded dataset, task and OAI split digest.
+
+With `--check`, the evaluator requires `metrics.json` and compares the
+recomputed fold scores, counts and summaries with the saved values.
+For each model and cohort, expect `max_absolute_error` of at most `1e-12`.
+When checking both cohorts, any recorded checkpoint lists must agree.
+These checks establish consistency with the saved results. Verifying which
+participants entered training also requires the [training records](training-revisions.md).
+
+<details>
+<summary>Which configurations does the script accept?</summary>
+
+Without `--models`, the script expects eight paths under one `--runs` directory.
+A missing model or fold stops the run. Use `--models` to select the paths
+available in your [baseline runs](baselines.md#optional-checks-of-saved-predictions) or [primary runs](#individual-model-checks).
+
+| Default model path | Predictions |
+| --- | --- |
+| `hcgn/kl` | HCGN |
+| `densenet_drs/antonycnn/kl` | AntonyCNN |
+| `densenet_drs/densenet121_drs/kl` | DenseNet121-DRS ensemble |
+| `tiulpin2018/kl` | Single model or ensemble, depending on the runs directory |
+| `tiulpin2020/kl` | Tiulpin 2020 KL-only |
+| `tiulpin2020/kl_oarsi` | Tiulpin 2020 A+B |
+| `ours/kl` | Our KL-only model |
+| `ours/kl_oarsi` | Our joint model |
+
+Select the single DenseNet121 explicitly with `--models densenet_drs/densenet121/kl`.
+For Tiulpin 2018, run the check separately with `--runs` pointing to
+`scheme_c/results/single` and `scheme_c/results/ensemble`. Use the complete
+workflow for the individual Tiulpin 2020 joint models and our three-seed ensembles.
+
+</details>
+
+### Output files
+
+Each successful check prints the report directory. The files cover only
+the selected predictions.
+
+| File | Contents |
+| --- | --- |
+| `results.json` | Fold scores and summaries on their original scale, plus verification results with `--check` |
+| `table_ii.csv` | KL metrics for each selected cohort and configuration |
+| `table_iii.csv` | OARSI metrics by feature when evaluating joint models on OAI |
+| `figure_4.png` | OAI KL confusion matrices for the selected models, using the original diagnostic filename |
+
+In both CSV files, `n` counts eligible knees per fold. Accuracy and weighted
+F1 are percentages, and `qwk_pct` is QWK multiplied by 100. The same scaling
+applies to their standard deviations.
+For parameter counts, input sizes and the [printed figure numbering](publication.md#figure-numbering-and-private-materials),
+see the publication workflow.
 
 ## Cohorts
 
-The fixed OAI split contains 7,150 development knees and 1,794 test knees. MOST has 5,376 valid KL knees.
-Use the same OAI split index for every method. The earlier manuscript used different OAI counts.
-Table I uses corrected OAI auxiliary labels in model head order and named MOST fields.
-KL grades range from 0 to 4. OARSI grades range from 0 to 3. Count out-of-range feature codes,
-including MOST 8 and missing -999, as missing for that feature only. Grade 4 is inapplicable to OARSI.
-The frozen reference hashes cover the raw labels before counting missing values.
-
-### Table I layout
-
-Append `--paper runs/evaluation/paper` to the distribution command to create a wide CSV,
-a PNG preview and a LaTeX table in a new directory. The long CSV remains available at
-`--out`. The internal split name `oai_dev` means Train/Val (OAI), with each development
-knee counted once. Each feature column includes its own missing count.
-The MOST preprocessing rounds nonnegative fractional JSN grades to the nearest integer,
-with half grades rounded up. This affects descriptive counts only for KL-only MOST evaluation.
+All models used the same five participant-level folds for the 7,150 OAI
+development knees. The held-out OAI test set contained 1,794 knees from
+902 participants. See the [input guide](inputs.md) for reference grade
+selection and [cohort verification](inputs.md#5-verify-both-cohorts).
 
 ### MOST external evaluation
 
-All methods use the original preprocessed MOST baseline cohort. Of 3,026
-participants, 3,015 had landmark metadata and 2,734 had preprocessed images
-in the reference H5. Excluding 92 knees without valid KL grades leaves 5,376
-of 5,468 knees from 2,731 participants. The external cohort retains the original
-landmarks. A geometry screen flagged overlapping horizontal landmark ranges
-in 24 participants, including six with valid grades for both knees. These
-flags were not adjudicated and could affect localization and external scores.
-They do not change the evaluation set.
+We evaluated all 14 configurations on 5,376 MOST knees from 2,731 participants
+without fine-tuning. We also [reweighted MOST](numerics.md#most-grade-reweighting)
+to match the OAI test KL grade distribution and examined the change in QWK.
+
+The left and right landmark ranges overlapped horizontally in 24 of 2,734
+participants before KL exclusions. We did not visually review these cases
+and retained all 30 knees with valid KL grades in the primary analysis.
+A [sensitivity analysis](numerics.md#most-landmark-overlap) omitted 30 knees
+for KL and 28 per OARSI feature. The largest absolute changes in five-fold
+mean QWK (×100) were 0.06 points for KL and 0.41 points for OARSI grading.
 
 ### Landmark quality control
 
-Version 2 applies knee-level QC to the original OAI development folds.
-Review bilateral landmark overlap, reversed horizontal order and incomplete
-patch extraction against the source radiographs. Retain a correctly localized
-knee with valid KL even if the opposite knee is excluded. In 21 unilateral
-arthroplasty cases the ungraded side was already absent. A missing KL grade
-alone does not establish arthroplasty.
+We reviewed flagged OAI radiographs and excluded nine of 8,953 KL-graded
+knees. One yielded only 33 of 41 patches. Four had landmarks on the opposite
+knee. In two other participants, the landmark order was reversed and both
+knees were mislocalized. We retained the opposite knee whenever eligible.
 
-The index retains all 8,953 source rows in HDF5 order. Nine rows are marked
-`exclude` before constructing either split JSON. One boundary case yielded 33
-of 41 patches, four knees had landmarks on the opposite knee, and both knees
-of two participants failed localization with reversed landmark order.
-The exclusions reflect the reviewed images. The flags alone do not trigger
-automatic removal. All 1,794 held-out knees and every remaining development
-fold assignment retain their original order. The resulting pool has 7,150
-knees from 3,602 patients. No group splitter is refitted.
-
-Restore with `python -m kneeoa.data.generate_cv_folds --restore` under
-`PYTHONPATH=src`. The default directory is `manifests/oai/qc_v2/`. If overriding
-KNEEOA_SPLIT_DIR, use an empty directory for this version. For an independent
-HDF5 replay run the same command without --restore. Keep earlier experiments
-and their manifests separate. Use new runs and ROI cache directories for QC v2.
-The evaluator checks the protocol digest whenever metrics.json is supplied.
-Use --check for study results, since predictions alone cannot establish
-which training cohort produced them.
+All nine exclusions were in the development set. The held-out test set and
+the remaining fold assignments were unchanged. The [split index](../manifests/oai/split_index.csv)
+records the nine exclusions. Keep all 8,953 knees in the source HDF5 file.
+[Restoring the split](inputs.md#3-restore-the-oai-split) applies the exclusions
+automatically.

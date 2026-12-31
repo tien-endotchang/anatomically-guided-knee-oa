@@ -9,5 +9,6 @@ Faithfulness $\uparrow$ & \StudyCell{metric}{all/faithfulness/KL-only} & \StudyC
 Sensitivity $\downarrow$ & \StudyCell{metric}{all/avg_sensitivity/KL-only} & \StudyCell{metric}{all/avg_sensitivity/Joint} & \StudyCell{metric}{all/avg_sensitivity/Tiulpin 2018} \\
 Cross-class SSIM $\downarrow$ & \StudyCell{metric}{all/random_logit_ssim/KL-only} & \StudyCell{metric}{all/random_logit_ssim/Joint} & \StudyCell{metric}{all/random_logit_ssim/Tiulpin 2018} \\
 \hline\end{tabular*}\par
-\vspace{2.5pt}\begin{minipage}{\linewidth}\fontsize{8}{9.4}\selectfont\raggedright Mean $\pm$ population SD of five fit means on \StudyCell{n}{oai/Knees} knees (\StudyCell{n}{oai/Participants} participants). Probability faithfulness used \StudyCell{n}{valid/min}--\StudyCell{n}{valid/max} knees per fit with finite scores for all methods. Other metrics used all knees. Sensitivity used noise within $\pm 0.005$. T18 = Tiulpin 2018 (three networks per fit). Bold marks the best mean in the indicated direction. See Table~S5.\end{minipage}\par
+\vspace{2.5pt}\begin{minipage}{\linewidth}\fontsize{8}{9.4}\selectfont\raggedright\StudySpace{}
+Values are means $\pm$ population SD across five folds. Each fold included \StudyCell{n}{oai/Knees} knees except for faithfulness, which included \StudyCell{n}{valid/min}--\StudyCell{n}{valid/max} knees with valid scores for all three models. T18 = Tiulpin 2018 ensemble. Bold indicates the best mean in the direction shown. \end{minipage}\par
 \endgroup

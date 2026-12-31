@@ -1,12 +1,15 @@
 \begingroup\centering
 \fontsize{8.45}{9.46}\selectfont
-\setlength{\tabcolsep}{1.5pt}\renewcommand{\arraystretch}{1.04}
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrr@{}}\hline
+\setlength{\tabcolsep}{1.5pt}
+\renewcommand{\arraystretch}{1.04}
+
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\hline
  &  & \multicolumn{2}{c}{OAI} & \multicolumn{2}{c}{MOST} \\
 \cline{3-4}\cline{5-6}
-Feature & Model & Accuracy & Wtd. F1 & Accuracy & Wtd. F1 \\
+Feature & Model & Accuracy & Weighted F1 & Accuracy & Weighted F1 \\
 \hline
-\multicolumn{6}{l}{\textit{A. Single networks}} \\
+\multicolumn{6}{l}{\textit{A. Single models}} \\
 JSNL & Tiulpin 2020 A & \StudyCell{mean}{oai/jsnl/0/acc} & \StudyCell{mean}{oai/jsnl/0/weighted_f1} & \StudyCell{mean}{most/jsnl/0/acc} & \StudyCell{mean}{most/jsnl/0/weighted_f1} \\
  & Tiulpin 2020 B & \StudyCell{mean}{oai/jsnl/1/acc} & \StudyCell{mean}{oai/jsnl/1/weighted_f1} & \StudyCell{mean}{most/jsnl/1/acc} & \StudyCell{mean}{most/jsnl/1/weighted_f1} \\
  & Ours & \StudyCell{mean}{oai/jsnl/2/acc} & \StudyCell{mean}{oai/jsnl/2/weighted_f1} & \StudyCell{mean}{most/jsnl/2/acc} & \StudyCell{mean}{most/jsnl/2/weighted_f1} \\
@@ -31,24 +34,30 @@ OSFM & Tiulpin 2020 A & \StudyCell{mean}{oai/osfm/0/acc} & \StudyCell{mean}{oai/
  & Tiulpin 2020 B & \StudyCell{mean}{oai/osfm/1/acc} & \StudyCell{mean}{oai/osfm/1/weighted_f1} & \StudyCell{mean}{most/osfm/1/acc} & \StudyCell{mean}{most/osfm/1/weighted_f1} \\
  & Ours & \StudyCell{mean}{oai/osfm/2/acc} & \StudyCell{mean}{oai/osfm/2/weighted_f1} & \StudyCell{mean}{most/osfm/2/acc} & \StudyCell{mean}{most/osfm/2/weighted_f1} \\
 \hline
-\multicolumn{6}{l}{\textit{B. Within-fold ensembles}} \\
-JSNL & Tiulpin 2020 & \StudyCell{mean}{oai/jsnl/3/acc} & \StudyCell{mean}{oai/jsnl/3/weighted_f1} & \StudyCell{mean}{most/jsnl/3/acc} & \StudyCell{mean}{most/jsnl/3/weighted_f1} \\
- & Ours & \StudyCell{mean}{oai/jsnl/4/acc} & \StudyCell{mean}{oai/jsnl/4/weighted_f1} & \StudyCell{mean}{most/jsnl/4/acc} & \StudyCell{mean}{most/jsnl/4/weighted_f1} \\
+\multicolumn{6}{l}{\textit{B. Ensembles}} \\
+JSNL & Tiulpin 2020 (A+B) & \StudyCell{mean}{oai/jsnl/3/acc} & \StudyCell{mean}{oai/jsnl/3/weighted_f1} & \StudyCell{mean}{most/jsnl/3/acc} & \StudyCell{mean}{most/jsnl/3/weighted_f1} \\
+ & Ours (3) & \StudyCell{mean}{oai/jsnl/4/acc} & \StudyCell{mean}{oai/jsnl/4/weighted_f1} & \StudyCell{mean}{most/jsnl/4/acc} & \StudyCell{mean}{most/jsnl/4/weighted_f1} \\
 \noalign{\vskip 1.5pt}
-JSNM & Tiulpin 2020 & \StudyCell{mean}{oai/jsnm/3/acc} & \StudyCell{mean}{oai/jsnm/3/weighted_f1} & \StudyCell{mean}{most/jsnm/3/acc} & \StudyCell{mean}{most/jsnm/3/weighted_f1} \\
- & Ours & \StudyCell{mean}{oai/jsnm/4/acc} & \StudyCell{mean}{oai/jsnm/4/weighted_f1} & \StudyCell{mean}{most/jsnm/4/acc} & \StudyCell{mean}{most/jsnm/4/weighted_f1} \\
+JSNM & Tiulpin 2020 (A+B) & \StudyCell{mean}{oai/jsnm/3/acc} & \StudyCell{mean}{oai/jsnm/3/weighted_f1} & \StudyCell{mean}{most/jsnm/3/acc} & \StudyCell{mean}{most/jsnm/3/weighted_f1} \\
+ & Ours (3) & \StudyCell{mean}{oai/jsnm/4/acc} & \StudyCell{mean}{oai/jsnm/4/weighted_f1} & \StudyCell{mean}{most/jsnm/4/acc} & \StudyCell{mean}{most/jsnm/4/weighted_f1} \\
 \noalign{\vskip 1.5pt}
-OSTL & Tiulpin 2020 & \StudyCell{mean}{oai/ostl/3/acc} & \StudyCell{mean}{oai/ostl/3/weighted_f1} & \StudyCell{mean}{most/ostl/3/acc} & \StudyCell{mean}{most/ostl/3/weighted_f1} \\
- & Ours & \StudyCell{mean}{oai/ostl/4/acc} & \StudyCell{mean}{oai/ostl/4/weighted_f1} & \StudyCell{mean}{most/ostl/4/acc} & \StudyCell{mean}{most/ostl/4/weighted_f1} \\
+OSTL & Tiulpin 2020 (A+B) & \StudyCell{mean}{oai/ostl/3/acc} & \StudyCell{mean}{oai/ostl/3/weighted_f1} & \StudyCell{mean}{most/ostl/3/acc} & \StudyCell{mean}{most/ostl/3/weighted_f1} \\
+ & Ours (3) & \StudyCell{mean}{oai/ostl/4/acc} & \StudyCell{mean}{oai/ostl/4/weighted_f1} & \StudyCell{mean}{most/ostl/4/acc} & \StudyCell{mean}{most/ostl/4/weighted_f1} \\
 \noalign{\vskip 1.5pt}
-OSFL & Tiulpin 2020 & \StudyCell{mean}{oai/osfl/3/acc} & \StudyCell{mean}{oai/osfl/3/weighted_f1} & \StudyCell{mean}{most/osfl/3/acc} & \StudyCell{mean}{most/osfl/3/weighted_f1} \\
- & Ours & \StudyCell{mean}{oai/osfl/4/acc} & \StudyCell{mean}{oai/osfl/4/weighted_f1} & \StudyCell{mean}{most/osfl/4/acc} & \StudyCell{mean}{most/osfl/4/weighted_f1} \\
+OSFL & Tiulpin 2020 (A+B) & \StudyCell{mean}{oai/osfl/3/acc} & \StudyCell{mean}{oai/osfl/3/weighted_f1} & \StudyCell{mean}{most/osfl/3/acc} & \StudyCell{mean}{most/osfl/3/weighted_f1} \\
+ & Ours (3) & \StudyCell{mean}{oai/osfl/4/acc} & \StudyCell{mean}{oai/osfl/4/weighted_f1} & \StudyCell{mean}{most/osfl/4/acc} & \StudyCell{mean}{most/osfl/4/weighted_f1} \\
 \noalign{\vskip 1.5pt}
-OSTM & Tiulpin 2020 & \StudyCell{mean}{oai/ostm/3/acc} & \StudyCell{mean}{oai/ostm/3/weighted_f1} & \StudyCell{mean}{most/ostm/3/acc} & \StudyCell{mean}{most/ostm/3/weighted_f1} \\
- & Ours & \StudyCell{mean}{oai/ostm/4/acc} & \StudyCell{mean}{oai/ostm/4/weighted_f1} & \StudyCell{mean}{most/ostm/4/acc} & \StudyCell{mean}{most/ostm/4/weighted_f1} \\
+OSTM & Tiulpin 2020 (A+B) & \StudyCell{mean}{oai/ostm/3/acc} & \StudyCell{mean}{oai/ostm/3/weighted_f1} & \StudyCell{mean}{most/ostm/3/acc} & \StudyCell{mean}{most/ostm/3/weighted_f1} \\
+ & Ours (3) & \StudyCell{mean}{oai/ostm/4/acc} & \StudyCell{mean}{oai/ostm/4/weighted_f1} & \StudyCell{mean}{most/ostm/4/acc} & \StudyCell{mean}{most/ostm/4/weighted_f1} \\
 \noalign{\vskip 1.5pt}
-OSFM & Tiulpin 2020 & \StudyCell{mean}{oai/osfm/3/acc} & \StudyCell{mean}{oai/osfm/3/weighted_f1} & \StudyCell{mean}{most/osfm/3/acc} & \StudyCell{mean}{most/osfm/3/weighted_f1} \\
- & Ours & \StudyCell{mean}{oai/osfm/4/acc} & \StudyCell{mean}{oai/osfm/4/weighted_f1} & \StudyCell{mean}{most/osfm/4/acc} & \StudyCell{mean}{most/osfm/4/weighted_f1} \\
-\hline\end{tabular*}\par
-\vspace{2.5pt}\begin{minipage}{\linewidth}\fontsize{8}{9.4}\selectfont\raggedright Five-fit means $\pm$ population SD ($\times 100$). Bold marks the highest mean per feature, cohort and metric within each panel. Table III gives QWK and sample sizes. Tiulpin 2020 combines A and B within each fold. Our ensemble combines three seeds.\end{minipage}\par
+OSFM & Tiulpin 2020 (A+B) & \StudyCell{mean}{oai/osfm/3/acc} & \StudyCell{mean}{oai/osfm/3/weighted_f1} & \StudyCell{mean}{most/osfm/3/acc} & \StudyCell{mean}{most/osfm/3/weighted_f1} \\
+ & Ours (3) & \StudyCell{mean}{oai/osfm/4/acc} & \StudyCell{mean}{oai/osfm/4/weighted_f1} & \StudyCell{mean}{most/osfm/4/acc} & \StudyCell{mean}{most/osfm/4/weighted_f1} \\
+\hline
+\end{tabular*}\par
+
+\vspace{2.5pt}
+\begin{minipage}{\linewidth}
+\fontsize{8}{9.4}\selectfont\raggedright
+Values are means $\pm$ population SD across five folds ($\times 100$). We weighted each grade's F1 score by the number of knees with that reference grade. Bold indicates the highest mean for each feature, cohort and metric within each panel.
+\end{minipage}\par
 \endgroup

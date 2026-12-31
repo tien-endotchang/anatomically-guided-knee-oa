@@ -1,4 +1,4 @@
-"""Figures 4, 5, S1 and S2. Fixed grade order and one scale per sheet."""
+"""Figures 5, 6, S1 and S2 (source suffixes 4, 5, S1 and S2). Fixed grade order and one scale per sheet."""
 
 import csv
 
@@ -161,9 +161,8 @@ class Matrices(Drawing):
                     .replace("Ours KL", "Ours KL-only")
                     .replace("2020 KL", "2020 KL-only")
                 )
-                name = name.replace("Tiulpin 2020 KL-only", "Tiulpin 2020 KL").replace(
-                    "DenseNet121-DRS", "DenseNet121 ×3"
-                )
+                if name == "DenseNet121-DRS":
+                    name += " ×3"
                 z = np.array([float(r["row_pct"]) for r in batch]).reshape(sz, sz)
             require(np.max(abs(z.sum(1) - 100)) < 1e-8, "Invalid matrix row")
             v, u = divmod(j, cols)

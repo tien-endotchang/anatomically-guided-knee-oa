@@ -10,7 +10,7 @@ from sklearn.metrics import confusion_matrix
 
 from kneeoa.evaluation.predictions import read_fold
 
-# Parameter counts per member. See docs/manuscript.md for sources.
+# Parameter counts per member. See archive/v1.0.0/docs/manuscript.md for sources.
 MODELS = {
     'hcgn/kl': ('HCGN', (32177573,), (3, 384, 384)),
     'densenet_drs/antonycnn/kl': ('AntonyCNN', (6658021,), (3, 224, 224)),

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Local CPU version of command_densenet_drs.txt on the knees in data/OAI/V00:
-# all five folds, 2 epochs, OAI only (no local MOST). Same jobs and runs/ layout
-# as on Mario, in runs/densenet_drs_local/. Activate your Python environment, then:
+# Local CPU check on the knees in data/OAI/V00:
+# all five folds, 2 epochs, OAI only, in runs/densenet_drs_local/.
+# Activate your Python environment, then:
 #   bash scripts/methods/densenet_drs_local.sh                  # every job in order
 # or one job per tmux window, after prepare:
 #   bash scripts/methods/densenet_drs_local.sh prepare
@@ -9,7 +9,7 @@
 #   bash scripts/methods/densenet_drs_local.sh train densenet121 42     # also 21 and 84
 # Each train tests its model; the last densenet121 seed also tests the DRS ensemble.
 # Reruns skip finished folds and tests. Delete runs/densenet_drs_local to start over.
-# SKIP_TESTS=1 skips the unit tests in prepare (Mario always runs them).
+# SKIP_TESTS=1 skips the unit tests in prepare.
 set -euo pipefail
 # tee hides the terminal from Python: pass its width on so the progress bar stays on one line.
 export COLUMNS="${COLUMNS:-$(tput cols 2>/dev/null || echo 80)}"
@@ -42,7 +42,7 @@ train() {   # model seed
     local key=$1; [[ $2 == 42 ]] || key="$1_seed$2"
     "$PY" -m kneeoa.methods.densenet_drs.train --roi "$roi/oai" --model "$1" --seed "$2" \
         --epochs 2 --batch-size 4 --skip-complete --out "$runs/$key/kl/train" "${local[@]}"
-    test_single "$1" "$2"   # as on Mario
+    test_single "$1" "$2"
     if [[ $1 == densenet121 ]] && seeds_complete; then
         (   # parallel seed jobs: only one runs the ensemble
             exec 8>"$job/logs/test-ensemble.lock"
@@ -68,7 +68,7 @@ test_ensemble() {   # model
     "$PY" -m kneeoa.methods.densenet_drs.inference_k_fold --dataset oai --roi-root "$roi" \
         --runs "$runs" --skip-complete --model "$1" --mode ensemble --seeds 42 21 84 "${local[@]}"
 }
-run() {   # job arguments; one log per job, named as on Mario
+run() {   # job arguments, one log per job
     local name=$1
     [[ $# == 1 ]] || name="$1-$2"
     [[ $# != 3 ]] || name="$name-seed$3"

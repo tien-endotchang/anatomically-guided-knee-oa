@@ -1,4 +1,4 @@
-"""Figure 1, the four sampling panels and the two OARSI diagrams."""
+"""Figure 1, the four patch placement panels and the two OARSI diagrams."""
 
 import csv
 import math
@@ -74,12 +74,12 @@ class Diagrams(Drawing):
         self.t(left + w + 2.4, cy, "Medial", 7.8, "serif", "l")
         for r, py in enumerate([cy - 13.3, cy + 14]):
             for col, px in enumerate([cx - 17, cx + 17]):
-                self.t(px, py, [["FL", "FM"], ["TL", "TM"]][r][col], 9, "serif")
+                self.t(px, py, [["OSFL", "OSFM"], ["OSTL", "OSTM"]][r][col], 9, "serif")
         self.end()
         self.begin("3b", 122, 150)
         self.img(a["context"], right, y, w)
         # Arrow tips point to the two articular margins at each site.
-        for i, k, title in [(15, 50, "JSN L"), (21, 60, "JSN M")]:
+        for i, k, title in [(15, 50, "JSNL"), (21, 60, "JSNM")]:
             u, v = (a["landmarks"][[i, k]] + 0.5) * w / len(a["context"])
             xx = right + (u[0] + v[0]) / 2
             for py, q in ((y + u[1], 1), (y + v[1], -1)):

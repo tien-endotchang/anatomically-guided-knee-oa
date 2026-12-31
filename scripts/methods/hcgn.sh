@@ -15,7 +15,11 @@ device="${DEVICE:-cuda}"
 roi="${ROI_DIR:-$root/runs/hcgn/inputs}"
 oai_images="${OAI_IMAGES:-${OAI_ROOT:-$HOME/kneeoa-data/oai}/V00}"
 oai_points="${OAI_POINTS:-$oai_images/bonefinder_pts}"
-most="${MOST_ROOT:-$HOME/kneeoa-data/most}"
+if [[ "$action" == train && -z ${DEBUG:-} ]]; then
+    source "$root/scripts/methods/baseline.sh"
+    baseline_clean_checkout "$root"
+    if [[ "$device" == cuda* ]]; then baseline_check_gpu "$PY"; fi
+fi
 case "$action" in
     prepare)
         # Shared steps run only here, so parallel jobs never write the same files.
@@ -24,8 +28,7 @@ case "$action" in
             --images "$oai_images" --points "$oai_points" --out "$roi/oai" ${SAMPLE:+--sample}
         # SAMPLE=1: local OAI subset only (skips knees without images, and MOST).
         if [[ -z ${SAMPLE:-} ]]; then
-            "$PY" -m kneeoa.methods.hcgn.preprocessing prepare most \
-                --images "$most/preprocess_Knee_Radiographs" --points "$most/preprocess_Points_Knee_Radiographs" --out "$roi/most"
+            "$PY" -m kneeoa.methods.hcgn.preprocessing prepare most --out "$roi/most"
         fi
         ;;
     train)

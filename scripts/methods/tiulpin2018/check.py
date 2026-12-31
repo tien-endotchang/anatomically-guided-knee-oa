@@ -14,6 +14,7 @@ import pydicom
 
 from kneeoa.data.cv_protocol import digest, fold_ids
 from kneeoa.data.generate_cv_folds import restore_protocol
+from kneeoa.data.most_paths import most_sources
 from kneeoa.methods.tiulpin2018.preprocessing import ensure_cache, write_json
 from kneeoa.methods.tiulpin2018.sources import cohort
 
@@ -21,7 +22,6 @@ root = Path(os.environ['JOB'])
 base = Path(os.getenv('OAI_ROOT', Path.home() / 'kneeoa-data/oai'))/'V00'
 images = Path(os.getenv('OAI_IMAGES', base))
 points = Path(os.getenv('OAI_POINTS', base/'bonefinder_pts'))
-most = Path(os.getenv('MOST_ROOT', Path.home() / 'kneeoa-data/most'))
 
 
 def smoke(path, labels, protocol, info, local):
@@ -81,13 +81,11 @@ def main():
         for name in ('KNEEOA_OAI_H5', 'KNEEOA_MOST_H5'):
             with h5py.File(os.environ[name], 'r'):
                 print(f'{name} opened read-only')
-        for dataset, folders in [('oai', (images, points)),
-                                 ('most', (most/'preprocess_Knee_Radiographs',
-                                           most/'preprocess_Points_Knee_Radiographs'))]:
-            if not (root/'inputs'/dataset/'summary.json').is_file():
-                for folder in folders:
-                    if not folder.is_dir() or not os.access(folder, os.R_OK | os.X_OK):
-                        raise FileNotFoundError(f'Cannot access {folder}')
+        if not (root/'inputs/oai/summary.json').is_file():
+            for folder in (images, points):
+                if not folder.is_dir() or not os.access(folder, os.R_OK | os.X_OK):
+                    raise FileNotFoundError(f'Cannot access {folder}')
+        most_sources(root/'inputs/most')
         if not torch.cuda.is_available():
             raise RuntimeError('No CUDA device. Check allocation and CUDA_VISIBLE_DEVICES.')
         torch.ones(1, device='cuda').sum().item()
@@ -112,7 +110,7 @@ def main():
     path = root/'inputs'/('sample' if local else dataset)
     img, pts = images, points
     if dataset == 'most':
-        img, pts = most/'preprocess_Knee_Radiographs', most/'preprocess_Points_Knee_Radiographs'
+        img, pts = most_sources(path)
     training_started = (root/'runs'/'scheme_c').exists()
     info = ensure_cache(path, dataset, img, pts, labels, records, sample=local,
                         allow_build=local or (action != 'gpu' and not training_started))

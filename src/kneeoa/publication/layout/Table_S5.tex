@@ -1,8 +1,11 @@
 \begingroup\centering
 \fontsize{8.45}{9.46}\selectfont
-\setlength{\tabcolsep}{0.95pt}\renewcommand{\arraystretch}{1.17}
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcccc@{}}\hline
- & \multicolumn{2}{c}{A. All grades} & \multicolumn{2}{c}{B. Reference KL 2--4} \\
+\setlength{\tabcolsep}{0.95pt}
+\renewcommand{\arraystretch}{1.05}
+
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcccc@{}}
+\hline
+ & \multicolumn{2}{c}{A. All reference KL grades} & \multicolumn{2}{c}{B. Reference KL 2--4} \\
 \cline{2-3}\cline{4-5}
 Measure & Joint $-$ KL-only & Joint $-$ T18 & Joint $-$ KL-only & Joint $-$ T18 \\
 \hline
@@ -10,6 +13,27 @@ Sparseness $\uparrow$ & \StudyCell{metricCI}{all/sparseness/vsKL-only} & \StudyC
 Faithfulness $\uparrow$ & \StudyCell{metricCI}{all/faithfulness/vsKL-only} & \StudyCell{metricCI}{all/faithfulness/vsTiulpin 2018} & \StudyCell{metricCI}{2-4/faithfulness/vsKL-only} & \StudyCell{metricCI}{2-4/faithfulness/vsTiulpin 2018} \\
 Sensitivity $\downarrow$ & \StudyCell{metricCI}{all/avg_sensitivity/vsKL-only} & \StudyCell{metricCI}{all/avg_sensitivity/vsTiulpin 2018} & \StudyCell{metricCI}{2-4/avg_sensitivity/vsKL-only} & \StudyCell{metricCI}{2-4/avg_sensitivity/vsTiulpin 2018} \\
 Cross-class SSIM $\downarrow$ & \StudyCell{metricCI}{all/random_logit_ssim/vsKL-only} & \StudyCell{metricCI}{all/random_logit_ssim/vsTiulpin 2018} & \StudyCell{metricCI}{2-4/random_logit_ssim/vsKL-only} & \StudyCell{metricCI}{2-4/random_logit_ssim/vsTiulpin 2018} \\
-\hline\end{tabular*}\par
-\vspace{2.5pt}\begin{minipage}{\linewidth}\fontsize{8}{9.4}\selectfont\raggedright Paired differences [pointwise 95\% CI] from 10,000 participant resamples. Each fit contributes equally. We calculated paired differences before rounding the individual estimates. Both faithfulness intervals include zero in the KL 2--4 subset. Panel C follows Table V. Panel D counts knees with finite faithfulness scores for all models.\end{minipage}\par
+\hline
+\end{tabular*}\par
+
+\smallskip
+
+\begin{minipage}[t]{.565\linewidth}\centering
+{\fontsize{8.6}{10}\selectfont
+\textit{C. Reference KL 2--4 (\StudyCell{n}{2-4/knees} eligible knees, \StudyCell{n}{2-4/people} participants)}\par}
+\smallskip
+\input{tables/Table_S5b}
+\end{minipage}\hfill
+\begin{minipage}[t]{.396\linewidth}\centering
+{\fontsize{8.6}{10}\selectfont
+\textit{D. Knees with valid faithfulness scores}\par}
+\smallskip
+\input{tables/Table_S5c}
+\end{minipage}\par
+
+\vspace{2.5pt}
+\begin{minipage}{\linewidth}
+\fontsize{8}{9.4}\selectfont\raggedright
+T18 = Tiulpin 2018 ensemble. Panels~A and~B show paired differences [pointwise 95\% CI] based on 10,000 participant bootstrap resamples. We weighted folds equally and calculated differences before rounding. Panel~C shows means $\pm$ population SD across five folds. Bold marks the best mean in the direction shown. Panel~D counts knees with valid faithfulness scores for all three models per fold.
+\end{minipage}\par
 \endgroup

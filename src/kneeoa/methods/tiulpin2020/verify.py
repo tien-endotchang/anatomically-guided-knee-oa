@@ -1,4 +1,4 @@
-"""Read-only audit of all 15 fits and 40 prediction files."""
+"""Audit training, the 40 standard files and new joint exports when present."""
 
 import json
 import os
@@ -25,7 +25,8 @@ def check_history(record, updates):
         raise ValueError("Incorrect validation selection")
 
 
-def verify_study(root, protocol):
+def verify_checkpoints(root, protocol):
+    """Check training identity, fold statistics and checkpoint selection."""
     records = []
     for fold in range(1, 6):
         train, val, _ = fold_ids(protocol, fold)
@@ -58,13 +59,31 @@ def verify_study(root, protocol):
             if saved["identity"] != identity or saved["epoch"] != report["epoch"]:
                 raise ValueError("Embedded checkpoint metadata mismatch")
         records.append(hashes)
+    return records
+
+
+def verify_study(root, protocol):
+    from kneeoa.evaluation import most_joint
+
+    environment = json.loads((root / "environment.json").read_text())
+    records = verify_checkpoints(root, protocol)
     for name, members in OUTPUTS.items():
         expected = [[r[m] for m in members] for r in records]
         for dataset in ("oai", "most"):
             task = "kl" if name == "kl" else "kl_oarsi"
             result = evaluate(root / name / dataset, dataset, task, True)
+            if dataset == "most" and name in most_joint.BACKBONES and "joint_format" in environment:
+                if environment["joint_format"] != most_joint.FORMAT:
+                    raise ValueError("Unexpected joint export format")
+                most_joint.verify(
+                    root / name / dataset, name, PORTABLE_SHA256, environment["inputs"]["most"],
+                    [most_joint.t20_source(root / name / "train" / f"fold{f}") for f in most_joint.FOLDS],
+                )
             if result["checkpoints"] != expected:
                 raise ValueError("Inconsistent inference checkpoint record")
+
+    if "joint_format" in environment:
+        print("Verified 10 MOST joint-logit files")
 
 
 if __name__ == "__main__":

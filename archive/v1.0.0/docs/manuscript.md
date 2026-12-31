@@ -1,6 +1,6 @@
 # Historical review builder
 
-This page describes the earlier proof and its S1–S13 numbering. Use the [publication workflow](publication.md) for the revised manuscript and Tables S1–S7 and Figures S1–S2.
+This page describes the earlier proof and its S1–S13 numbering. Use the [publication workflow](../../../docs/publication.md) for the revised manuscript and Tables S1–S7 and Figures S1–S2.
 
 First generate and verify the [HiResCAM release](hirescam.md). In a copy of the existing private review configuration, set the single field `"hirescam": "path/to/hirescam-output"` and omit `anatomy`, `pre_bn`, `quantus` and `figure6`. Keep the existing classification, MOST and optional Grid41 settings. Resolve relative paths against the configuration file. The full builder verifies the new manifest, OAI input and Scheme C identity and preserves Tables I to III and VI and Figures 4 and 5.
 
@@ -39,7 +39,7 @@ and all output private. Paths in the JSON are relative to its directory or absol
       }
     }
 
-Omit `hirescam` and `grid41` for the classification-only proof. The builder rejects archived explanation settings to prevent mixed releases. See [P0](p0.md) for the verified prediction layout.
+Omit `hirescam` and `grid41` for the classification-only proof. The builder rejects archived explanation settings to prevent mixed releases. See [P0](../../../docs/p0.md) for the verified prediction layout.
 
 The five entries above are required. Ours tasks share a parent. Each model must
 provide oai/ and most/ with metrics.json and exactly test_pred_fold1.npz through

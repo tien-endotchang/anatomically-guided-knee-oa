@@ -33,6 +33,7 @@ MOST_labels.csv
 
 # Private independent reproduction jobs and their path manifests
 job.json
+mil-device.json
 inputs.checked.json
 cam-points/
 inputs.json

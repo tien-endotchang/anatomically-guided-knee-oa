@@ -1,13 +1,23 @@
 \begingroup
 \fontsize{8.6}{9.7}\selectfont
-\setlength{\tabcolsep}{1.5pt}\renewcommand{\arraystretch}{1.10}
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcccccc@{}}\hline
- & \multicolumn{2}{c}{OAI} & \multicolumn{2}{c}{MOST} & \multicolumn{2}{c}{MOST standardized to OAI}\\
+\setlength{\tabcolsep}{1.5pt}
+\renewcommand{\arraystretch}{1.10}
+
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcccccc@{}}
+\hline
+ & \multicolumn{2}{c}{OAI}
+ & \multicolumn{2}{c}{MOST}
+ & \multicolumn{2}{c}{Reweighted MOST} \\
 \cline{2-3}\cline{4-5}\cline{6-7}
-Our model & Accuracy (\%) & QWK $\times100$ & Accuracy (\%) & QWK $\times100$ & Accuracy (\%) & QWK $\times100$\\\hline
+Our model
+ & Accuracy (\%) & QWK $\times100$
+ & Accuracy (\%) & QWK $\times100$
+ & Accuracy (\%) & QWK $\times100$ \\
+\hline
 KL-only & \StudyCell{accuracy}{agreement/0/OAI_acc} & \StudyCell{accuracy}{agreement/0/OAI_qwk} & \StudyCell{accuracy}{agreement/0/MOST_acc} & \StudyCell{accuracy}{agreement/0/MOST_qwk} & \StudyCell{accuracy}{agreement/0/MOST_standardized_acc} & \StudyCell{accuracy}{agreement/0/MOST_standardized_qwk} \\
 Joint & \StudyCell{accuracy}{agreement/1/OAI_acc} & \StudyCell{accuracy}{agreement/1/OAI_qwk} & \StudyCell{accuracy}{agreement/1/MOST_acc} & \StudyCell{accuracy}{agreement/1/MOST_qwk} & \StudyCell{accuracy}{agreement/1/MOST_standardized_acc} & \StudyCell{accuracy}{agreement/1/MOST_standardized_qwk} \\
 KL-only ensemble & \StudyCell{accuracy}{agreement/2/OAI_acc} & \StudyCell{accuracy}{agreement/2/OAI_qwk} & \StudyCell{accuracy}{agreement/2/MOST_acc} & \StudyCell{accuracy}{agreement/2/MOST_qwk} & \StudyCell{accuracy}{agreement/2/MOST_standardized_acc} & \StudyCell{accuracy}{agreement/2/MOST_standardized_qwk} \\
 Joint ensemble & \StudyCell{accuracy}{agreement/3/OAI_acc} & \StudyCell{accuracy}{agreement/3/OAI_qwk} & \StudyCell{accuracy}{agreement/3/MOST_acc} & \StudyCell{accuracy}{agreement/3/MOST_qwk} & \StudyCell{accuracy}{agreement/3/MOST_standardized_acc} & \StudyCell{accuracy}{agreement/3/MOST_standardized_qwk} \\
-\hline\end{tabular*}\par
+\hline
+\end{tabular*}\par
 \endgroup

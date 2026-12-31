@@ -1,229 +1,225 @@
-# DenseNet-DRS and AntonyCNN baselines
+# AntonyCNN, DenseNet121 and DenseNet121-DRS
 
-This package adapts Mikhaylichenko and Demyanenko, "Automatic Grading of Knee
-Osteoarthritis from Plain Radiographs Using Densely Connected Convolutional
-Networks" (AIST 2020, CCIS 1357), and the
-[authors' code](https://github.com/almikh/grading-knee-oa-using-densenets/tree/1e410c9)
-to the [shared evaluation](experiments.md). The same code trains the AntonyCNN
-baseline that the paper reproduces. This repository contains no author
-checkpoints or patient data.
-
-Code lives in `src/kneeoa/methods/densenet_drs/`:
-
-| File | Role |
-|---|---|
-| `sources.py`, `roi.py`, `preprocessing.py` | DICOM and BoneFinder ROI cache, adapted from Tiulpin 2020 (b4eb654) |
-| `dataset.py` | Shared-fold datasets, augmentation and evaluation transforms |
-| `custom_models.py` | `AntonyCnn`, `densenet121_model` (and the unused `densenet161_model`) from the authors' code |
-| `train.py` | Five-fold training on the shared QC v2 folds |
-| `inference_k_fold.py` | OAI test or MOST inference per fold, single model or DRS ensemble, as Ours' `inference_k_fold` |
-| `debug.py` | Local knees per fold for the CPU debug run |
+We adapted the AntonyCNN and DenseNet121 implementations from
+Mikhaylichenko and Demyanenko's [AIST 2020 paper](https://link.springer.com/chapter/10.1007/978-3-030-71214-3_13)
+(published in 2021). We chose DenseNet121 for the single model to match
+the backbone in their [three-seed ensemble](https://github.com/almikh/grading-knee-oa-using-densenets/blob/1e410c9b00d2929720dc9b2665858f1dadabea2f/test_ensemble.ipynb)
+(DenseNet121-DRS). All three configurations predict KL grades only.
 
 ## Study design
 
-| Key | Model | Seeds | Use |
-|---|---|---|---|
-| `antonycnn` | AntonyCNN, trained from scratch | 42 | Single model |
-| `densenet121` | DenseNet121, ImageNet weights | 42 | Single model |
-| `densenet121_drs` | Three DenseNet121 per fold | 42, 21, 84 | DRS ensemble |
+Each of the five [participant-level OAI folds](experiments.md#cohorts)
+uses one AntonyCNN and three DenseNet121 networks. The seed-42 DenseNet121
+serves as both the single model and a member of the ensemble. Training
+the other two members adds two runs per fold, for **20 training runs** in total.
 
-The study uses DenseNet121 (decided 2026-12-14); DenseNet161 is not run.
-Table II reports `antonycnn` and the `densenet121_drs` ensemble, as in the paper's
-DenseNet121-DRS. The single-seed `densenet121` can be scored on request with
-`--models densenet_drs/densenet121/kl`.
+| Table II configuration | Initialization | Seeds per fold | Training runs across five folds |
+| --- | --- | --- | ---: |
+| AntonyCNN | From scratch | 42 | 5 |
+| DenseNet121 | ImageNet-1K | 42 | 5 |
+| DenseNet121-DRS | ImageNet-1K | 42, 21, 84 | 10 additional |
 
-Every model uses the frozen QC v2 protocol from `kneeoa.data.cv_protocol`:
-7,150 OAI V00 development knees in five patient-grouped folds, 1,794 held-out
-OAI test knees and 5,376 MOST M00 knees. The authors' `StratifiedKFold` split by
-knee is not used, because it can put both knees of one patient on different sides.
-Each selected fold checkpoint predicts the full OAI test set and MOST without
-fine-tuning.
+Table II and Figure S1 include all three configurations. Figure 5 shows
+the two single models on OAI.
+
+## Tests
+
+The [model definitions](../src/kneeoa/methods/densenet_drs/custom_models.py)
+are included in this checkout. From the repository root, use Python 3.11
+in the [DenseNet or publication environment](environments.md#environments-by-task). These CPU
+tests use synthetic inputs to check crop preparation, fold assignments,
+offline checkpoint loading and logit summation. They compare single-model
+and ensemble predictions before and after reloading the weights and reject
+incomplete checkpoints.
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests -p 'test_densenet.py' -v
+```
+
+## Running
+
+Complete [step 2 of the reproduction guide](reproduction.md#2-prepare-the-cohorts-and-restore-the-oai-split).
+Activate the environment with the [DenseNet dependencies](../requirements/densenet-drs.txt)
+and [CUDA builds of PyTorch and torchvision](environments.md#training-with-cuda).
+Set the [baseline paths](baselines.md#local-paths), then
+[check the active environment](baselines.md#check-the-active-environment)
+to set `PY` and `DEVICE` and verify the inputs and GPU.
+
+### Pretrained weights
+
+Training each DenseNet121 member starts from torchvision's ImageNet-1K
+weights (`densenet121-a639ec97.pth`). On each training node, allow the
+first download or place this file in the PyTorch Hub checkpoint cache.
+
+For inference, both DenseNet121 and DenseNet121-DRS load the complete
+selected fold checkpoints directly. An offline evaluation node needs the
+trained checkpoints, completion records, split and ROI cache. It can run
+without the ImageNet file. AntonyCNN uses no pretrained weights.
+
+### Prepare, train and evaluate
+
+Run the [launcher](../scripts/methods/densenet_drs.sh) from the repository
+root. All three configurations share one 224 × 224 crop cache per cohort.
+Keep these caches separate from HCGN's 384 × 384 crops.
+
+```bash
+(
+  set -eu
+  export ROI_DIR="${KNEEOA_RUNS:?Set the baseline paths first}/roi/dense"
+  runner=scripts/methods/densenet_drs.sh
+
+  bash "$runner" prepare
+
+  bash "$runner" train antonycnn 42
+  bash "$runner" test antonycnn 42
+
+  for seed in 42 21 84; do
+    bash "$runner" train densenet121 "$seed"
+    bash "$runner" test densenet121 "$seed"
+  done
+
+  bash "$runner" test-ensemble densenet121
+)
+```
+
+1. `prepare` restores the shared OAI split and builds the OAI and MOST
+   crop caches under `$ROI_DIR/oai` and `$ROI_DIR/most`.
+2. Each `train` call fits one network per OAI fold for the specified seed.
+   Each `test` call evaluates all five checkpoints on both cohorts.
+3. `test-ensemble densenet121` loads the three checkpoints for each fold
+   and evaluates DenseNet121-DRS on both cohorts. It needs all 15 DenseNet121
+   checkpoints and performs no additional training.
+
+Repeat the interrupted command with the same model, seeds and settings.
+Training reuses verified folds and restarts an unfinished fold at epoch 1.
+Both `test` and `test-ensemble` reuse complete cohorts and repeat all five
+folds for an interrupted cohort. New attempts write to `.partial-*`
+directories until verification succeeds. Preserve any older incomplete
+output at a final path separately before retrying.
+
+## Outputs
+
+All paths below are relative to `$KNEEOA_RUNS/densenet_drs/`. With the
+[example layout](baselines.md#connect-the-outputs-to-the-study), keep the
+existing `antony`, `dense` and `drs` paths in `experiment.json`. The launcher
+locates the other two seeds automatically.
+
+| Directory | Configuration | JSON key | Contents |
+| --- | --- | --- | --- |
+| `antonycnn/kl/` | AntonyCNN, seed 42 | `antony` | Training records, checkpoints and predictions |
+| `densenet121/kl/` | DenseNet121, seed 42 | `dense` | Training records, checkpoints and predictions |
+| `densenet121_seed21/kl/` | DenseNet121, seed 21 | — | Training records, checkpoints and predictions |
+| `densenet121_seed84/kl/` | DenseNet121, seed 84 | — | Training records, checkpoints and predictions |
+| `densenet121_drs/kl/` | DenseNet121-DRS | `drs` | Ensemble predictions |
+
+Each trained network has a `train/foldN/` directory with `best.pt`,
+`settings.json`, `history.jsonl` and `complete.json`. In all five directories
+above, `oai/` and `most/` each contain five [prediction files](output_format.md#check-one-fold)
+(`test_pred_fold1.npz` through `test_pred_fold5.npz`), `metrics.json` and
+`completed.json`.
+
+Of the **50 prediction files**, 30 supply the three configurations in
+Table II. The other 20 contain the individual predictions for seeds 21
+and 84. Keep these files to check the ensemble members separately.
+
+### Check the three configurations
+
+The table gives the five-fold means from our study. Independent training
+runs can differ. Multiply each mean under `summary.kl` in `metrics.json`
+by 100 to compare it with Table II.
+
+| Model | Cohort | Test knees | Accuracy (%) | Weighted F1 (%) | QWK × 100 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| AntonyCNN | OAI | 1,794 | 63.46 | 59.02 | 74.80 |
+| DenseNet121 | OAI | 1,794 | 66.18 | 63.44 | 79.91 |
+| DenseNet121-DRS | OAI | 1,794 | 68.06 | 65.01 | 81.35 |
+| AntonyCNN | MOST | 5,376 | 67.87 | 64.13 | 85.85 |
+| DenseNet121 | MOST | 5,376 | 65.36 | 63.78 | 84.25 |
+| DenseNet121-DRS | MOST | 5,376 | 67.97 | 65.95 | 86.05 |
+
+<details>
+<summary>Recompute scores for just these three configurations</summary>
+
+Activate the [evaluation environment](environments.md#environments-by-task) and keep
+`KNEEOA_RUNS` set. Choose a fresh report directory for each check.
+The [scoring script](experiments.md#individual-model-checks) reads saved
+predictions without loading checkpoints.
+
+```bash
+(
+  set -eu
+  export PY="$(command -v python3)"
+  bash scripts/evaluation/classification.sh \
+    --runs "${KNEEOA_RUNS:?Set the baseline paths first}" \
+    --models densenet_drs/antonycnn/kl \
+             densenet_drs/densenet121/kl \
+             densenet_drs/densenet121_drs/kl \
+    --check --out "$KNEEOA_RUNS/densenet-check-01"
+)
+```
+
+Expect six comparisons, one per model and cohort, with
+`max_absolute_error` at most `1e-12` against your own `metrics.json` files.
+The report directory includes `table_ii.csv` with the scores on the
+manuscript's scale.
+
+</details>
+
+For the full study, continue with the
+[other baselines](baselines.md#run-the-four-baseline-studies).
 
 ## Method
 
 ### Input
 
-The paper uses the Chen et al. (2019) 224 px knee crops, which came from the
-authors' own detector and are not reproducible from raw DICOM. Here the ROI
-follows Tiulpin 2020 instead: centre halfway between the femoral (points 12, 24)
-and tibial plateau (47, 63) midpoints, rotation from the plateau, a 140 mm square
-sampled with one inverse affine at native spacing (ImagerPixelSpacing, then
-PixelSpacing), MONOCHROME1 inverted, clipping at the ROI's 5th and 99th
-percentiles. Unlike Tiulpin 2020, the ROI is resized bilinearly straight to
-224 x 224 uint8 PNG and neither knee is flipped, matching the paper's data. The
-cache records the transform, angle, padding and checksums. The grayscale ROI is
-copied to three channels and normalized with mean 0.5 and SD 0.5.
+We used the same BoneFinder landmarks as the other grading models.
+Following the [Tiulpin 2020 crop geometry](tiulpin2020.md#knee-localization), we
+centered a 140 × 140 mm square at the mean coordinates of landmarks 12,
+24, 47 and 63 and aligned it with the tibial plateau. We used
+`ImagerPixelSpacing` when valid and `PixelSpacing` otherwise.
+
+We inverted MONOCHROME1 radiographs before cropping, then clipped
+intensities in each crop at the 5th and 99th percentiles. We resized
+each crop to 224 × 224 pixels using bilinear interpolation without
+mirroring either knee. We replicated the grayscale image across three
+channels and normalized each channel with mean 0.5 and SD 0.5.
 
 ### Training
 
-As in the paper and code: cross-entropy, Adam at 0.001 with weight decay 0.0001,
-learning rate times 0.95 every 5 epochs, batch 64, 75 epochs. Training
-augmentation applies, in random order, colour jitter (brightness and saturation
-0.33), horizontal flip (p = 0.5) and random affine (rotation within 10 degrees,
-scale 0.9 to 1.1). Each fold reseeds, shuffles and drops the last partial batch.
-With `--skip-complete`, `train.py` skips folds already finished with the same
-settings and stops at a partial or different fold directory.
+We trained both architectures for 75 epochs with cross-entropy and Adam,
+using an initial learning rate of 0.001 and weight decay of 0.0001. We
+multiplied the learning rate by 0.95 every five epochs. We shuffled the
+training data, used batches of 64 and dropped the final incomplete
+training batch.
 
-Deliberate differences from the paper, decided by the team on 2026-12-14:
+During training, we applied color jitter (brightness and saturation 0.33),
+a horizontal flip (probability 0.5) and a random affine transform
+(rotation within 10 degrees, scale 0.9 to 1.1) in random order.
+We used no random augmentation for validation or testing. In each fold,
+we retained the first checkpoint with the highest validation accuracy.
 
-| Item | Paper or code | Here | Reason |
-|---|---|---|---|
-| Data and split | Chen 2019 crops, split by knee | DICOM ROI, shared QC v2 folds | Same inputs and folds for every model |
-| AntonyCNN optimizer | Text mentions SGD with Nesterov | Adam, as for DenseNet | One training recipe |
-| Validation | Released code augments it | No augmentation | Deterministic selection |
-| Augmentation order | Code: fixed order | Random order | Follows the paper text |
+<details>
+<summary>Adaptations to the reference implementation</summary>
+
+| Setting | [Authors' training notebook](https://github.com/almikh/grading-knee-oa-using-densenets/blob/1e410c9b00d2929720dc9b2665858f1dadabea2f/train.ipynb) | Our study |
+| --- | --- | --- |
+| Input | Preprocessed 224 × 224 knee crops | Shared BoneFinder landmarks and 140 mm crops resized to 224 × 224 |
+| Training and validation split | Stratified split of individual images | Five shared participant-level OAI folds |
+| Optimizer | Adam | Adam for both architectures |
+| Validation | Training transforms applied, final incomplete batch dropped | No random augmentation, all validation knees retained |
+| Augmentation order | Fixed | Random |
+
+</details>
 
 ### Inference
 
-A single model reports the softmax of its logits. The DRS ensemble sums the
-logits of the three seeds from the same fold, then applies softmax, as in the
-authors' `test_ensemble.ipynb`. Scores use the shared
-`kneeoa.evaluation.classification.score`: accuracy, support-weighted F1 with
-`zero_division=0` and quadratic weighted kappa, per fold, then mean and SD (ddof 0).
+Within each fold, we evaluated the seed-42 AntonyCNN and DenseNet121
+networks individually. For DenseNet121-DRS, we summed the logits of the
+three DenseNet121 networks from that fold (seeds 42, 21 and 84) and then
+applied softmax.
 
-As in Ours, `inference_k_fold.py` handles one dataset per run (`--dataset oai` or
-`most`) and loops over the five fold checkpoints. `--mode single` uses one seed
-and `--mode ensemble` the DRS seeds. With `--skip-complete`, a finished output
-whose `completed.json` matches the same checkpoints, ROI cache and file hashes is
-skipped. Any other existing output stops the run.
-
-## Running
-
-Use [these packages](../requirements/densenet-drs.txt) and matching CUDA builds of
-torch and torchvision. DenseNet downloads torchvision's ImageNet weights on
-first use. On Mario, make the environment once, outside the repository
-(the command file never installs anything):
-
-```bash
-python3.11 -m venv ~/venvs/densenet-drs
-~/venvs/densenet-drs/bin/python -m pip install torch==2.11.0 torchvision==0.26.0 \
-    --index-url https://download.pytorch.org/whl/cu128        # as Mario's Joint venv
-grep -vE '^torch(vision)?==' requirements/densenet-drs.txt | ~/venvs/densenet-drs/bin/python -m pip install -r /dev/stdin matplotlib
-~/venvs/densenet-drs/bin/python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available())"
-```
-
-The last line must end with `True`. The second step leaves torch as installed.
-Set `export PY="$HOME/venvs/densenet-drs/bin/python"` for the example above.
-The default is the active `python3`. Set [baseline paths](baselines.md#local-paths)
-before starting the launcher. From a clean
-checkout, one tmux window per model, both on the same GPU:
-
-```bash
-CUDA_VISIBLE_DEVICES=1 bash -e command_densenet_drs.txt all antonycnn
-CUDA_VISIBLE_DEVICES=1 bash -e command_densenet_drs.txt all densenet121
-```
-
-`all` runs `prepare` (shared: if both start together, the second waits and then
-only rechecks the cache), trains and tests every seed (densenet121: 42, 21, 84,
-then the DRS ensemble), runs the shared evaluator with `--check` and packs
-`~/densenet_drs_qcv2_<model>_results.tgz` without images, weights or
-checkpoints. Single steps are also available:
-
-```bash
-bash -e command_densenet_drs.txt prepare
-bash -e command_densenet_drs.txt train densenet121 21     # trains, then tests OAI and MOST
-bash -e command_densenet_drs.txt test densenet121 21
-bash -e command_densenet_drs.txt test-ensemble densenet121
-```
-
-Every train job tests its model on OAI and MOST right after training. The
-densenet121 train job that finishes last, when all three seeds have five complete
-folds, also tests the DRS ensemble; a lock makes sure only one job runs it.
-`test MODEL SEED` and `test-ensemble densenet121` rerun only a test.
-Everything goes to `runs/densenet_drs_qcv2/`, with one log per job in `logs/`.
-A rerun skips complete folds and verified inference outputs. It stops, and keeps
-the files, when a fold or inference output is incomplete or differs, or when
-the Git revision changed. Move the named directory aside before retrying.
-
-To repeat the study, put `--run NAME` before the job, for example
-`bash -e command_densenet_drs.txt --run densenet_drs_rep2 train antonycnn 42`.
-Results, logs and REVISION then go to `runs/NAME/`, while the split, ROI cache
-and ImageNet weights are reused from `runs/densenet_drs_qcv2/`, so run `prepare`
-once without `--run`.
-
-Elsewhere, use `scripts/methods/densenet_drs.sh` with the paths in environment
-variables (`PY`, `DEVICE`, `ROI_DIR`, `OAI_IMAGES`, `OAI_POINTS`, `MOST_ROOT`,
-`KNEEOA_OAI_H5`, `KNEEOA_MOST_H5`, `KNEEOA_RUNS`).
-
-### Local debug run
-
-`scripts/methods/densenet_drs_local.sh` runs the same jobs on CPU with the
-knees in `data/OAI/V00`: all five folds, 2 epochs, OAI only (no local MOST).
-A `--sample` ROI cache keeps only local knees, so each fold trains and validates
-on its own local knees. Outputs go to `runs/densenet_drs_local/` with the Mario
-layout; reruns skip finished folds and tests.
-
-```bash
-bash scripts/methods/densenet_drs_local.sh                    # all jobs in order
-bash scripts/methods/densenet_drs_local.sh train antonycnn 42 # or one job per tmux window
-SKIP_TESTS=1 bash scripts/methods/densenet_drs_local.sh prepare   # skip the unit tests
-python -m kneeoa.methods.densenet_drs.debug --images data/OAI/V00   # local knees per fold
-```
-
-Debug outputs skip the full-cohort checks. Never use them for the study.
-
-## Outputs
-
-After both `all` jobs, `runs/densenet_drs_qcv2/` contains:
-
-```text
-runs/densenet_drs_qcv2/
-├── REVISION                          Git commit of the run; a different commit stops every job
-├── logs/                             one log per job (appended on rerun)
-│   ├── all-antonycnn.log             prepare, train + test, check, packing
-│   └── all-densenet121.log           the same for seeds 42 21 84 and the DRS ensemble
-├── locks/<job>.lock                  stops the same job from running twice at once
-├── environment/<UTC time>.json       one per Python call: commit, packages, GPU, arguments
-├── evaluation_<key>_<time>/          shared evaluator --check of antonycnn or densenet121_drs
-├── splits_qc_v2/                     restored shared split: splits.json, cv_folds.json
-├── torch_home/                       torchvision ImageNet weights for DenseNet
-├── inputs/                           ROI cache from prepare
-│   ├── oai/
-│   │   ├── roi/<knee ID>.png         8,944 images, 224 x 224 uint8 (7,150 dev + 1,794 test)
-│   │   ├── manifest.json             per knee: label, transform, angle, padding, checksum
-│   │   ├── summary.json              dataset, counts, manifest SHA256
-│   │   ├── review.json               knees worth a visual check
-│   │   ├── verified.json             written after a full recheck
-│   │   └── failures.json             only if some source files failed
-│   └── most/                         same files, one PNG per MOST M00 knee
-└── densenet_drs/
-    ├── antonycnn/kl/                 AntonyCNN, seed 42
-    │   ├── train/
-    │   │   ├── fold1/
-    │   │   │   ├── settings.json     model, fold, config, split hashes, device
-    │   │   │   ├── history.jsonl     per epoch: seconds, lr, train loss/acc, validation acc/F1/QWK
-    │   │   │   ├── best.pt           weights of the first best validation accuracy epoch, with identity
-    │   │   │   └── complete.json     written last: fold time (seconds), best.pt SHA256
-    │   │   └── fold2/ ... fold5/
-    │   ├── oai/
-    │   │   ├── test_pred_fold{1-5}.npz   ids, true_kl, prob_kl, pred_kl (shared format)
-    │   │   ├── metrics.json              per-fold acc, F1, QWK, mean and SD, checkpoints
-    │   │   └── completed.json            inputs and file hashes for --skip-complete
-    │   └── most/                     same files as oai/
-    ├── densenet121/kl/               DenseNet121 seed 42: train/, oai/, most/
-    ├── densenet121_seed21/kl/        train/, oai/, most/ (ensemble member)
-    ├── densenet121_seed84/kl/        train/, oai/, most/ (ensemble member)
-    └── densenet121_drs/kl/           DRS ensemble of seeds 42, 21, 84: oai/, most/ only
-```
-
-The shared evaluator reads only `densenet_drs/<key>/kl/{oai,most}/`; Table II
-and Figure 5 use `antonycnn` and `densenet121_drs`; `densenet121` is an optional
-extra row. The
-`train/` layout is method-specific: one folder per fold, as in Tiulpin 2018,
-while Ours keeps fold-suffixed files in one folder.
-
-Inference loads only folds with `complete.json`, checks the checkpoint hash,
-model, fold and protocol digest, and loads the state dict strictly. Existing
-outputs are never overwritten. The whole job folder holds patient data:
-keep it in private storage and out of Git.
-
-## Tests
-
-```bash
-PYTHONPATH=src python -m unittest tests.test_densenet -v
-```
-
-The 15 tests use synthetic data and cover ROI size, orientation and failures,
-cache validation, fold and test datasets, training outputs, checkpoint checks
-(wrong model, fold, hash or missing file), the logit-sum ensemble and
-skipping only verified complete folds and inference.
+We evaluated each fold on the same 1,794 held-out OAI knees and 5,376
+MOST knees without further training. We calculated [accuracy, weighted
+F1 and quadratic weighted kappa](experiments.md#evaluation-metrics)
+separately for each fold and report the mean and population standard
+deviation across the five folds.

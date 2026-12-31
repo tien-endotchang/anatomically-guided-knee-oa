@@ -14,6 +14,8 @@ import torch
 
 from kneeoa.data.cv_protocol import PORTABLE_SHA256, digest, fold_ids
 from kneeoa.data.generate_cv_folds import restore_protocol
+from kneeoa.data.most_paths import most_sources
+from kneeoa.evaluation import most_joint
 from kneeoa.evaluation.classification import evaluate, score, summarize
 from kneeoa.evaluation.cohorts import HEADS, read_cohorts, verify
 
@@ -91,7 +93,7 @@ def run_fold(
         )
         for c in CONFIGS
     }
-    scores = {}
+    scores, exports = {}, {}
     cohorts = {"oai": va} if smoke else {"oai": te, "most": tuple(labels["most"])}
     for dataset, keys in cohorts.items():
         z = {
@@ -112,7 +114,12 @@ def run_fold(
                 continue
             publish(root / name / dataset / f"test_pred_fold{fold}.npz", data)
             scores.setdefault(name, {})[dataset] = output_scores(data)
+            if dataset == "most" and name in most_joint.BACKBONES:
+                exports[name] = most_joint.save(
+                    root / name / dataset, fold, data, z[name], most_joint.t20_source(folders[name])
+                )
     return dict(
+        joint_exports=exports,
         models={
             k: {f: r[f] for f in ("epoch", "sha256", "parameters", "history")}
             for k, r in trained.items()
@@ -122,7 +129,7 @@ def run_fold(
     )
 
 
-def finish(root, records):
+def finish(root, records, cache, device):
     results = {}
     for name, members in OUTPUTS.items():
         task = "kl" if name == "kl" else "kl_oarsi"
@@ -131,6 +138,12 @@ def finish(root, records):
         for dataset in ("oai", "most"):
             directory = root / name / dataset
             folds = [r["scores"][name][dataset] for r in records]
+            extra = {}
+            if dataset == "most" and name in most_joint.BACKBONES:
+                extra["joint_logits"] = most_joint.finish(
+                    directory, name, PORTABLE_SHA256, cache, device,
+                    [r["joint_exports"][name] for r in records],
+                )
             publish(
                 directory / "metrics.json",
                 dict(
@@ -140,6 +153,7 @@ def finish(root, records):
                     folds=folds,
                     summary=summarize(folds),
                     checkpoints=checkpoints,
+                    **extra,
                 ),
             )
             results[name][dataset] = evaluate(directory, dataset, task, True)
@@ -168,6 +182,7 @@ def main():
     torch.backends.cudnn.benchmark = False
     torch.backends.cudnn.deterministic = True
     info = dict(
+        joint_format=most_joint.FORMAT,
         revision=os.environ["KNEEOA_REVISION"],
         protocol_sha256=digest(protocol),
         python=platform.python_version(),
@@ -194,7 +209,8 @@ def main():
         Path(os.getenv("OAI_ROOT", "/data/net/datasets/OAI_Extracted/images/xray"))
         / "V00"
     )
-    m = Path(os.getenv("MOST_ROOT", "/data/net/datasets/MOST"))
+    if not local:
+        most_dirs = most_sources(inputs / "most", default_root="/data/net/datasets/MOST")
     caches = {}
     for dataset in ["oai"] if local else ["oai", "most"]:
         images, points = (
@@ -203,10 +219,7 @@ def main():
                 Path(os.getenv("OAI_POINTS", base / "bonefinder_pts")),
             )
             if dataset == "oai"
-            else (
-                m / "preprocess_Knee_Radiographs",
-                m / "preprocess_Points_Knee_Radiographs",
-            )
+            else most_dirs
         )
         cache = ensure_cache(
             inputs / dataset,
@@ -250,7 +263,7 @@ def main():
     ]
     publish(
         job / "study_summary.json",
-        dict(environment=info, training=records, results=finish(root, records)),
+        dict(environment=info, training=records, results=finish(root, records, caches["most"], device)),
     )
 
 

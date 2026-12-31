@@ -63,11 +63,15 @@ def roots(config, out):
         path = (root / name).resolve()
         require(path.is_relative_to(root) and sha(path) == expected, "Ensemble archive changed")
     if "refit" in config:
+        from kneeoa.methods.ours import mil_inference
         from kneeoa.methods.ours.p0_ensemble import plans
         from kneeoa.methods.ours.p0_study import verify_training
-        from kneeoa.data.cv_protocol import load_protocol
+        from kneeoa.data.cv_protocol import digest, load_protocol
         require("inputs.json" in inventory, "Missing input binding")
         identity = read(root / "inputs.json")
+        require(set(identity.get("seed42", {})) == {f"{t}/{d}" for t in ("kl", "kl_oarsi")
+                                                    for d in ("oai", "most")},
+                "Expected all four seed-42 evaluations")
         require(identity["h5"] == {ds: sha(config[ds]) for ds in ("most", "oai")},
                 "Ensemble evaluated on different H5 files")
         for plan in plans():
@@ -79,6 +83,18 @@ def roots(config, out):
         for ds in ("oai", "most"):
             verify_model(config, task, ds)
             if "refit" in config:
+                primary = paths["ours/" + task] / ds
+                key = read(primary / "completed.json")["inputs"]
+                require(identity["seed42"][f"{task}/{ds}"] == sha(primary / "completed.json")
+                        and key["h5_sha256"] == identity["h5"][ds]
+                        and key["ids"] == identity["cohorts"][ds]
+                        and mil_inference.matches_runtime(key, identity["runtime"]),
+                        "Different seed-42 predictions, inputs or device")
+                for f in FOLDS:
+                    with np.load(root / f"seed42/ours/{task}/{ds}/test_pred_fold{f}.npz",
+                                 allow_pickle=False) as member:
+                        require(digest(member["ids"].tolist()) == key["ids"], "Wrong MIL cohort order")
+                        mil_inference.check_member(primary, member, task, f, member["ids"])
                 marker = paths["ours/" + task] / "train/completed.json"
                 require(identity["models"][f"P0_{task}_s42"] == sha(marker), "Different seed-42 export")
     require(len({paths[m.key] for m in MODELS}) == 14, "Duplicate model directories")

@@ -2,7 +2,7 @@
 \fontsize{8.7}{9.74}\selectfont
 \setlength{\tabcolsep}{1.6pt}\renewcommand{\arraystretch}{1.21}
 \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccc@{}}\hline
-Fold & Training & Validation & Test \\
+Fold & Training & Validation & Fixed test set \\
 \hline
 1 & \StudyCell{pair}{split/1/train} & \StudyCell{pair}{split/1/val} & \StudyCell{pair}{split/1/test} \\
 2 & \StudyCell{pair}{split/2/train} & \StudyCell{pair}{split/2/val} & \StudyCell{pair}{split/2/test} \\
@@ -10,5 +10,5 @@ Fold & Training & Validation & Test \\
 4 & \StudyCell{pair}{split/4/train} & \StudyCell{pair}{split/4/val} & \StudyCell{pair}{split/4/test} \\
 5 & \StudyCell{pair}{split/5/train} & \StudyCell{pair}{split/5/val} & \StudyCell{pair}{split/5/test} \\
 \hline\end{tabular*}\par
-\vspace{2.5pt}\begin{minipage}{\linewidth}\fontsize{8}{9.4}\selectfont\raggedright Entries indicate participants / knees. Both knees of each participant were assigned to the same partition.\end{minipage}\par
+\vspace{2.5pt}\begin{minipage}{\linewidth}\fontsize{8}{9.4}\selectfont\raggedright Entries show participants / knees. We kept all eligible knees from each participant together and used the same test set in all five folds.\end{minipage}\par
 \endgroup

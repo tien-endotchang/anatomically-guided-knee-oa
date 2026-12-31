@@ -1,122 +1,341 @@
-# Reproduce the positive HiResCAM manuscript
+# Positive HiResCAM and Quantus
 
-Use the numerical stages below for the current study. The standalone report and figures here reproduce the earlier review. Follow the [publication workflow](publication.md) to build the current author assets from the same caches.
+We compared our [KL-only and joint MIL models](p0.md) (one network each, seed 42)
+with the [Tiulpin 2018 ensemble](tiulpin2018.md#single-model-and-ensemble)
+on the OAI test set.
 
-The current experiment explains **each fit's clean predicted KL class** for KL-only, Joint and the three-member Tiulpin 2018 Scheme C comparator. The joint model retains its auxiliary training task. All primary explanations target KL. The code uses the fixed OAI QC v2 test cohort of 902 participants and 1,794 knees. No model is trained by this workflow.
+- **Tables IV and S4** relate KL heatmap intensity to reference OARSI
+  grades in 786 knees from 524 participants with reference KL grades 2–4.
+- **Table V** reports four Quantus metrics for the full test cohort
+  (1,794 knees from 902 participants). **Table S5** adds paired differences,
+  results for KL 2–4 and valid faithfulness counts.
 
-## Prepare a private environment
+For newly trained models, [run the attribution stages](#run-the-pipeline).
+If you already have numerical results, [read the CSVs](#reading-the-numerical-exports).
 
-Use Python 3.11 with the locked dependencies in `requirements/quantus.txt`. Use `python3` from the same virtual environment throughout. The optional PDF step uses Tectonic with its cached LaTeX resources. The example below assumes a POSIX shell in the repository root.
+## Models and attribution targets
 
-```bash
-python3 -m venv .venv-hirescam
-source .venv-hirescam/bin/activate
-python3 -m pip install -r requirements/quantus.txt
-mkdir -p runs
-cp docs/hirescam.example.json runs/hirescam.local.json
-```
+For each knee and fold, we explained the logit of **each model's own
+predicted KL grade** on the unperturbed input, even when incorrect.
+We used only the KL head for attribution. The joint model's OARSI heads
+provided auxiliary supervision during training.
 
-Edit the six data and model paths in the local JSON. The seventh path, `selection`, is required for figures and manuscript reports only. Relative paths resolve against that file. Store all inputs and outputs privately and keep the output directory separate from the inputs.
+For Tiulpin 2018, we summed the logits from seeds 21, 42 and 84 within
+each fold. The grade with the highest summed logit was the target for all
+three networks. We averaged their positive maps to obtain one map per knee
+and fold.
 
-| Key | Required input |
-|---|---|
-| dicom | The 902 baseline bilateral DICOMs named with the participant ID and .dcm extension |
-| points | Per-knee 74-point BoneFinder files with the same side suffix as the protocol |
-| h5 | OAI H5 with OARSI grades, patch ordering and reference patches for pixel validation |
-| splits | Frozen QC v2 splits.json and cv_folds.json |
-| ours | P0 parent containing kl and kl_oarsi with verified training and inference inventories. Preserve the training directories or their symlink targets |
-| scheme | Scheme C root containing fold1 through fold5, seeds 21/42/84 and the ensemble report |
-| selection | For `figures`, `report` and `all` only. The private approved nine-line selected.txt in the Figure 7 column order (source file Figure_6.pdf), with Unix line endings |
-
-The H5 supplies the grades and an independent consistency check. All model inputs are reconstructed from DICOM and landmarks. The code verifies the split, SOP uniqueness, image identity, labels, patch content, training files and selected cases. The nine examples were selected previously for correct ensemble decisions in all three models. No image-appearance ranking is performed.
-
-## Scheme C and the attribution target
-
-[Scheme C](tiulpin2018.md#scheme-c--paired-single-and-ensemble-runs) is the paired single-network and ensemble reproduction of Tiulpin 2018. Each of five training folds has three independently trained networks with seeds 21, 42 and 84. The single-network comparison uses the seed-42 member of each trio. The manuscript uses the ensemble. Within a fold, sum the three KL logit vectors, apply softmax for probabilities and select the highest-scoring KL class. Use that same target for each member, rectify its map and average the three maps. This yields five fold-specific maps per knee. Never pool all 15 networks to choose one target.
-
-The original Scheme C launcher still exports its own Grad-CAMs. The manuscript reconstructs the inputs, loads the same checkpoints and computes its own positive HiResCAMs. The final branch features feed global average pooling and a linear classifier, so spatial gradients are constant within each channel. The original autograd implementation is an independent test of the analytic HiResCAM result at that layer. The nonlinear attention aggregator in the MIL networks does not have this property.
+To select the target for both analyses, we recomputed each prediction
+on the unperturbed input during attribution. In the original study,
+all 17,940 MIL predictions matched the saved grading predictions. Three
+of 8,970 Tiulpin 2018 predictions differed, including one in the KL 2–4
+subset (supplement p. 4).
 
 ## Run the pipeline
 
+[Step 4 of the independent workflow](reproduction.md#4-run-the-remaining-experiments)
+already includes these stages. To run them separately, start in Bash at the
+repository root with the publication environment and the original
+[`job`, `out` and `quantus_device`](reproduction.md#1-configure-the-study).
+You need the restored OAI split, radiographs, landmarks, HDF5 file and
+the OAI checkpoints and predictions from `p0` and
+[Tiulpin 2018](tiulpin2018.md#train-and-evaluate).
+
+Keep all study data and outputs private. The authors' original study files
+use a [separate workflow](#archived-models).
+
+### Reconstruct inputs and compute heatmaps
+
+Run [`grid-check`](reproduction.md#check-grid41-before-training) before training
+to catch [missing or incompatible DICOM fields](inputs.md#oai-dicom-headers-for-the-full-study)
+early. Each of the 902 test radiographs has one participant ID and one image
+UID, even when both knees are eligible. Tiulpin 2018 uses pixel spacing to
+crop a 140 mm square. The anatomical masks use one scale to convert pixel
+distances to mm, so the two spacing values must be equal.
+
+`prepare-cam` splits bilateral BoneFinder landmarks into per-knee files
+in `$out/cam-points/`. It reconstructs the grading inputs from the
+radiographs and landmarks and records the geometry for projecting maps
+back onto each radiograph. It reads the OARSI grades from the HDF5 file
+and checks the KL grades, MIL patch order and pixels against that file.
+
 ```bash
-config=runs/hirescam.local.json
-out=runs/hirescam
-device=cpu
-bash command_explainability.sh all --config "$config" --out "$out" --device "$device"
-bash command_explainability.sh verify --out "$out"
+(
+  set -eu
+  for stage in prepare-cam hirescam
+  do
+    bash command_reproduce.sh "$stage" --config "$job" --out "$out" --quantus-device "$quantus_device"
+  done
+)
 ```
 
-Choose `mps` on a compatible Mac or `cuda` on an appropriate NVIDIA installation for Quantus. The CPU determines the targets and the maps for anatomical analysis on every platform. The full perturbation run is expensive. To test a new host in stages, use the same paths and device throughout.
+Expect `Verified 902 radiographs and 1,794 knees` followed by
+`Clean fold 1 verified` through `Clean fold 5 verified`. The CPU computes
+the unperturbed logits, targets and maps in `$out/cam/private/clean1.npz`
+through `clean5.npz`.
+
+### Measure attribution and run Quantus
+
+**Optional pilot.** After `hirescam`, test one perturbation block per
+model in fold 1. The pilot writes to `$out/cam/private/pilot/`.
 
 ```bash
-for stage in prepare hirescam pilot anatomy figures quantus report
-do
-  bash command_explainability.sh "$stage" --config "$config" --out "$out" --device "$device" || break
-done
+KNEEOA_SPLIT_DIR="$out/splits" bash command_explainability.sh pilot --refit \
+  --config "$out/images.json" --out "$out/cam" --device "$quantus_device"
 ```
 
-- `prepare` rebuilds both input geometries and validates every knee.
-- `hirescam` writes five complete fit exports. No fold is treated as a separate person.
-- `pilot` runs one complete perturbation block per model from the first fit in a separate cache.
-- `anatomy` projects maps on the source grid and calculates Table IV and its sensitivity analyses.
-- `figures` renders the selected knees and the earlier review’s unsmoothed scoring example.
-- `quantus` scores all fits. A separate process must not write to the same output directory concurrently.
-- `report` checks stage bindings and aggregate files before generating the tables, text and review. With `--no-pdf`, compile Review.tex separately after restoring the TeX packages.
-- `verify` checks the complete declared output set and its hashes. It does not require private checkpoints.
+**Full analysis.** Run both stages even if the pilot succeeded.
 
-The clean files and perturbation blocks support restart after interruption. Use a new output directory when changing the model, data, device, method or numerical implementation. The manifest contains hashes of code, environment versions, input identities and artifacts. All intermediate arrays, subject keys and target-level scores belong under `private/`. Keep medical images and figure panels within the approved study environment. Do not commit the output tree.
+```bash
+(
+  set -eu
+  for stage in anatomy quantus
+  do
+    bash command_reproduce.sh "$stage" --config "$job" --out "$out" --quantus-device "$quantus_device"
+  done
+)
+```
 
-To regenerate the numerical analyses without any selected images, omit the `selection` key and run `prepare`, `hirescam`, `anatomy` and `quantus`. The pilot is optional. Add the selection path before running `figures` and `report`.
+Under `$out/cam/private/`, `anatomy` saves compartment and region means
+under native coverage in `anatomy.npz`. The `quantus` stage saves scores
+in `perturbations/`. Run one stage at a time. To reuse [cached results](../src/kneeoa/explainability/fingerprint.py),
+rerun the interrupted stage with the same inputs, code, environment and device.
+`prepare-cam` checks the full input cache, `hirescam` checks each fold and
+`quantus` checks each block of perturbations. They reuse only complete
+outputs with matching checksums. Rerun `anatomy` as a whole.
 
-The [cache fingerprints](../src/kneeoa/explainability/fingerprint.py) include the relevant computation files and numerical dependencies for each stage. Clean keys bind the prepared inputs, checkpoints, implementation and CPU inference. Perturbation blocks also bind the device, clean fold and random sampling code. The report checks the implementation and output hashes of each stage. After a code change, use a new directory for affected cached inputs or perturbations. Archived artifacts can still be checked with `verify` independently of the current checkout.
+Quantus supports `cpu`, `cuda` and `mps`. We used Apple MPS for the original
+perturbation analysis. On unperturbed inputs, all 26,910 MPS predictions
+agreed with the recomputed CPU targets. Map values can differ slightly
+across devices.
+
+### Calculate the manuscript estimates
+
+**The paper uses [10,000 participant bootstrap resamples](numerics.md#paired-bootstrap-confidence-intervals)**
+for pointwise 95% confidence intervals on paired differences. The `coverage`
+and `quantus` numerical stages compute these intervals. The `coverage` stage
+also evaluates common coverage. The intermediate comparisons in
+`$out/cam/statistics/` use 2,000 draws.
+
+If `numbers` is complete, set `numbers="$out/numbers"` and
+[read the results](#reading-the-numerical-exports). To compute only the
+two attribution analyses, use a fresh directory and keep `$out/inputs.json`
+with its `refit` field unchanged.
+
+```bash
+numbers="$out/attribution-numbers-01"
+(
+  set -eu
+  export KNEEOA_SPLIT_DIR="$out/splits"
+  for stage in coverage quantus
+  do
+    PYTHONPATH=src python3 -m kneeoa.numerics "$stage" --config "$out/inputs.json" --out "$numbers"
+  done
+  PYTHONPATH=src python3 -m kneeoa.numerics verify --out "$numbers"
+)
+```
+
+Expect `Verified coverage` and `Verified quantus`. These two stages
+supply the CSVs below. [Rendering the full set of tables](publication.md#generate-tables-and-confusion-matrices)
+requires all eight numerical stages.
 
 ## Methods and display
 
-Positive HiResCAM multiplies each activation by its spatially corresponding gradient of the target logit, sums over channels and takes the positive part. The 41-patch MIL graph uses the post-BN, pre-ReLU layer with full attention gradients. For the two 10 by 10 Tiulpin branches followed by global average pooling and linear classification, each spatial gradient equals its channel weight divided by 100. Each fit sums three members' logits and averages their rectified maps. The MIL implementation uses each spatial gradient directly. Tests compare it with the spatially averaged alternative.
+[Positive HiResCAM](../src/kneeoa/explainability/cam.py) multiplies each
+activation by the local gradient of the target logit, sums over channels
+and takes the positive part. In both MIL models, we used the 4 × 4 feature
+maps after the final batch normalization and before ReLU. We backpropagated
+through gated attention to retain spatial variation in the gradients.
 
-Table IV uses each model's own support. After projection and overlap averaging, each fit has one whole-knee peak. The original analysis averages these five scaled maps. Supplementary Mean and Max divide that average by its own spatial mean or maximum, including covered zeros. Neither tables nor statistical comparisons use display smoothing.
+In Tiulpin 2018, global average pooling of the 10 × 10 feature maps
+followed by a linear classifier makes each channel's gradient spatially
+constant. At this layer, HiResCAM and Grad-CAM are mathematically equivalent
+for the same target. We verified numerical agreement across all five folds.
+We computed positive HiResCAM from the checkpoints independently of the
+Tiulpin 2018 launcher's Grad-CAM exports.
 
-The manuscript’s Figure 7 (display B), rendered as `figures/Figure_6.pdf`, applies a Gaussian filter to the five-fit mean on the radiograph grid and scales each resulting knee-model map by its peak. Sigma is (rounded source patch width minus one) divided by eight. The A display control uses the original five-fit mean. The selection counts are audited independently. Selection does not limit the table cohorts.
+You can run the [equivalence test](../tests/test_hirescam.py) on synthetic
+inputs without study data or trained weights.
 
-Table V uses only sparseness, probability faithfulness, average sensitivity at 0.005 and cross-class SSIM. Both models' input geometries retain D2 random streams in groups of 15, including the tail. Each knee-fit has 100 masks of 256 or 816 input positions filled with the fold mean, ten uniform noise draws, and four alternate KL maps. The clean target stays fixed under masks and noise. The valid set per fit and metric is shared by all three models. Equal-weight fit means and their population SD are reported for all grades, KL 2 to 4 pooled, and each of these three grades. The standalone historical report uses 2,000 participant resamples conditional on trained models. The [publication analysis](numerics.md) recomputes the paired intervals for Tables IV, S4 and S5 with 10,000 draws from these same scores. The current paper places the visual examples in Figure 7 and the anatomical masks in Figure 4.
+```bash
+PYTHONPATH=src:tests python3 -m unittest test_hirescam.TestAttribution.test_scheme_c_equals_autograd
+```
 
-A local CPU-versus-MPS audit of the prior 902-image replay found 19 MIL knee-fits with a maximum pixel difference above 0.02. The checks retain these observations, log the count and maxima in V_targets.csv, and reject MIL discrepancies above 0.05 per pixel or 0.03 relative L2 over a knee. Both Tiulpin limits are 0.0001. These are empirical checks for the verified implementation. The separate release comparison below tests the actual numerical estimates. Inspect a failed check before changing any threshold.
+We used bilinear interpolation to resize each map to the model's input resolution.
+
+| Analysis | Maps and order of averaging |
+| --- | --- |
+| Anatomical associations | Project each fold's maps onto the radiograph, average overlapping values and divide each nonzero whole-knee map by its maximum. Average the five maps before measuring attribution. |
+| Quantus | Keep the maps at input resolution before projection. Normalize by one maximum across the knee's 41 MIL patches or two Tiulpin 2018 patches. Score each fold separately, then average the five fold means. |
+
+For display only, we applied Gaussian smoothing to the five-fold mean and
+divided it by its new maximum (Figures 1 and 7). For a nominal patch width
+`d` in image pixels, the Gaussian standard deviation is `(round(d) − 1) / 8`
+pixels. The patch overlays in Figure 1 show one fold. Only the radiograph
+panels require the [private selection of nine knees](publication.md#figure-numbering-and-private-materials).
+
+### Compartment-level and region-level associations
+
+We pooled knees with definite radiographic OA (reference KL 2–4).
+All 786 knees had complete OARSI grades. The line through landmarks 18
+and 55 separates the medial and lateral compartments. Within each
+compartment, the [anatomical masks](../src/kneeoa/explainability/geometry.py)
+define one joint space narrowing (JSN) region and two osteophyte (OS)
+regions, one femoral and one tibial (Figure 4 and supplement p. 2).
+
+Because the models cover different parts of the radiograph, we averaged
+attribution within each compartment or region over two sets of pixels.
+**Native coverage** uses the pixels covered by the model being evaluated
+(Table IV and Table S4, panel A). **Common coverage** uses only pixels
+covered by all three models (Table S4, panel B). We included covered pixels
+with zero attribution and kept the original heatmap scale in both analyses.
+
+- **Table IV, panel A.** To assess whether the more severely affected side
+  received greater attribution, we calculated medial minus lateral differences
+  in mean attribution and severity. Severity was the JSN grade or the sum
+  of the femoral and tibial OS grades on each side. We calculated Spearman's
+  rank correlation between the two differences. We excluded knees with equal
+  scores on both sides for each measure separately, leaving 616 for JSN
+  and 637 for OS.
+- **Table IV, panel B.** For each region, we calculated Spearman's rank
+  correlation between mean attribution and the corresponding OARSI grade
+  across all 786 knees, including those with equal severity on both sides.
+
+The [coverage analysis](../src/kneeoa/numerics/coverage.py) reranks the
+observations in each participant resample and assigns midranks to ties.
+
+### Quantus metrics
+
+We [adapted four metrics](../src/kneeoa/explainability/perturb.py) from
+Quantus v0.6.0. We kept the initial predicted grade fixed for faithfulness
+and sensitivity.
+
+| Measure | CSV metric | Calculation |
+| --- | --- | --- |
+| Sparseness | `sparseness` | Gini coefficient of the attribution values. |
+| Faithfulness | `faithfulness` | Within-knee Pearson correlation between removed attribution mass and the drop in predicted-class probability across 100 masks. |
+| Sensitivity | `avg_sensitivity` | Mean relative L2 change in attribution over ten draws of uniform noise within ±0.005. We clipped noisy inputs to [0, 1] before standardization. |
+| Cross-class SSIM | `random_logit_ssim` | Compare each patch's map for the predicted grade with its maps for all four other grades using 7 × 7 windows. Average over comparisons and patches. |
+
+For each faithfulness mask, we sampled input pixels uniformly without
+replacement and set them to the training mean. Each mask covered 256 of
+10,496 input pixels for MIL or 816 of 32,768 for Tiulpin 2018.
+
+For each metric and fold, we averaged scores over knees with valid scores
+for all three models. We report the mean and population SD of the five
+equally weighted fold means. In each bootstrap resample, we calculated
+[paired differences](../src/kneeoa/numerics/quantus.py) within folds
+and averaged them across folds.
+
+In the original study, 86 Tiulpin 2018 faithfulness scores across 33 knees
+were undefined because the removed attribution mass or the probability
+drop was constant across masks. We excluded each affected knee for all
+three models in that fold for faithfulness only. This left 1,772–1,782
+knees per fold. Counts may differ for newly trained models.
 
 ## Reading the numerical exports
 
-Table IV uses native coverage on the radiograph grid. The line through landmarks 18 and 55 divides medial and lateral pixels. JSN compares the two side grades. OS compares the sum of femoral and tibial osteophyte grades on each side. Each difference is medial minus lateral. Exclude missing grades and tied sides per compartment endpoint. Regional tests include zero grades and exclude missing grades for the corresponding feature. In OSFL, OSFM, OSTL and OSTM, F/T indicates femur/tibia and L/M indicates lateral/medial. JSNL and JSNM use the lateral and medial joint spaces. See [the geometry implementation](../src/kneeoa/explainability/geometry.py) for the distance bands and overlap rules.
+Use the `numbers` directory from [the numerical step](#calculate-the-manuscript-estimates)
+or the [author workflow](publication.md#author-workflow). Paths below
+are relative to `$numbers/`. For paired contrasts, select `model_a=Joint`
+and `model_b=KL-only` or `Tiulpin 2018`. Differences use unrounded values.
 
-| Statistics file | Unit and interpretation |
-|---|---|
-| Table_IV.csv | One row per grade group and endpoint. Columns identify model and original, mean or max scaling. Values are Spearman correlations. |
-| IV_model_differences.csv | Correlation for model A minus model B within an endpoint and scaling rule |
-| IV_scaling.csv | Correlation difference for the indicated pair of scaling rules within a model |
-| Table_V.csv and Table_V_folds.csv | Five-fit summary and fit-specific means, with shared finite knee counts |
-| V_model_differences.csv | Paired differences in the mean measure, model A minus model B |
-| V_targets.csv | Target matches and backend map differences per model and fit |
-| Figure_6_selection.csv and display_check.csv | Selection counts, display peaks and smoothing widths for the nine columns |
+| Result | CSV | Rows and columns |
+| --- | --- | --- |
+| Table IV and Table S4 correlations | `coverage/coverage_rho.csv` | `group=2-4`. Use `*_native` for IV and S4 A, `*_common` for S4 B. |
+| Table IV interval directions and Table S4 differences | `coverage/coverage_paired.csv` | `group=2-4`. Read `delta`, `low` and `high` with the `native_` or `common_` prefix. |
+| Shared area, supplement p. 2 | `coverage/coverage_area.csv` | `group=2-4`, `region=total`. Read `median` for `denominator=MIL` and `Tiulpin 2018`. |
+| Table V and Table S5, panel C | `quantus/quantus_summary.csv` | `mean` and `fold_sd` for `group=all` and `group=2-4`, respectively. |
+| Table S5, panels A and B | `quantus/quantus_contrasts.csv` | `delta`, `low` and `high` for `group=all` and `group=2-4`, respectively. |
+| Table S5, panel D | `quantus/quantus_folds.csv` | `metric=faithfulness`. Read `n` per fold for `all` and `2-4`. |
+| Undefined faithfulness scores | `quantus/quantus_validity.csv` | `invalid` counts missing knee–fold scores. The `per_fit` indices 0–4 correspond to folds 1–5. |
+| Device check | `quantus/quantus_targets.csv` | `backend_class_changes` compares the perturbation backend with the CPU targets. |
 
-## Standalone review outputs and checks
-
-The numbering below belongs to the earlier standalone report. Use the [current inventory](../src/kneeoa/publication/inventory.py) for the manuscript.
-
-| Output | Contents |
-|---|---|
-| Review.pdf and Review.tex | Standalone figures, tables, methods, interpretation and supplements |
-| tables/ | Table IV, Table V and text for the combined manuscript |
-| figures/ | Figure 6B and Figure 7 in PDF and 600 dpi PNG with captions |
-| supplementary/ | S1 to S3 by-grade anatomy, S4 by-grade Quantus, S5 to S8 scaling, S9 paired intervals and Figure S1 showing the A display control |
-| manuscript/ | Methods, results, discussion, selection notes and bibliography |
-| statistics/ | Aggregate estimates, fold summaries, paired intervals, target and display checks |
-| manifest.json | Protocol, inputs, code and output integrity checks |
-
-The new Table V and all its supplementary views contain the same four primary measures. This release is exploratory because attribution methods were examined on the test set.
+Print the native correlations from Table IV and the five-fold means and
+population SDs from Table V.
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests -p 'test_hirescam*.py'
-PYTHONPATH=src python3 scripts/evaluation/check_hirescam.py --out "$out" --reference "$PRIOR_902_REPLAY"
+python3 - "$numbers" <<'PY'
+import sys
+from pathlib import Path
+import pandas as pd
+
+root = Path(sys.argv[1])
+rho = pd.read_csv(root / "coverage/coverage_rho.csv")
+scores = pd.read_csv(root / "quantus/quantus_summary.csv")
+cols = ["feature", "knees", "KL_native", "Joint_native", "Tiulpin_native"]
+print(rho.loc[rho["group"] == "2-4", cols].to_string(index=False, float_format="{:.3f}".format))
+print()
+all_grades = scores.loc[scores["group"] == "all"]
+for metric, rows in all_grades.groupby("metric", sort=False):
+    print(metric, *(f"{r.model} {r.mean:.3f} ± {r.fold_sd:.3f}" for r in rows.itertuples()), sep="  ")
+PY
 ```
 
-The optional second command needs the private reference directory with the earlier CSV exports. It checks 288 correlations, the model and scaling differences, 60 Quantus means and SDs, 300 fold means and all valid counts. The full review builder accepts the single `hirescam` field described in [manuscript.md](manuscript.md).
+## Archived models
 
-For the full cleanup regression, add `--previous` with the earlier verified HiResCAM release and the pair `--combined` and `--baseline` with the new and original full manuscript directories. The latter require both MOST and Grid41. The check compares image files and numerical results, verifies that the integrated proof uses the same HiResCAM assets, and compares the 35 classification and ablation artifacts against the original release. Use the same rendering environment for byte comparisons. The combined PDF and the timestamped Table I PDF are checked separately by rendering.
+<details>
+<summary>Run attribution with the authors' original training and prediction records</summary>
+
+The standalone commands check the [original MIL training records](p0.md#verify-the-original-study-checkpoints-optional).
+The repository does not distribute the study weights. For new training
+runs, use [the independent workflow](#run-the-pipeline).
+
+Use the [publication environment](publication.md#check-the-software-without-study-data).
+For attribution alone, you can install the [attribution dependencies](../requirements/quantus.txt)
+in a separate Python 3.11 environment.
+
+```bash
+python3.11 -m venv .venv-hirescam
+source .venv-hirescam/bin/activate
+python3 -m pip install -r requirements/quantus.txt
+```
+
+Copy the [example configuration](hirescam.example.json) outside the
+checkout. Skip this block if `private` and `images` are already set in
+the [author workflow](publication.md#author-workflow).
+
+```bash
+umask 077
+private="$HOME/kneeoa-private"
+mkdir -p "$private"
+images="$private/hirescam.local.json"
+if [[ ! -e "$images" ]]; then
+  cp -n docs/hirescam.example.json "$images"
+fi
+```
+
+Set these paths relative to the JSON file or use absolute paths.
+The optional `selection` file is needed only for the original figures
+and historical report.
+
+| Key | Required input |
+| --- | --- |
+| `dicom` | 902 baseline bilateral radiographs named `<participant>.dcm`. |
+| `points` | One 74-landmark file per test knee named `<participant>_L.pts` or `<participant>_R.pts`. The independent workflow creates these from bilateral files during `prepare-cam`. |
+| `h5` | OAI HDF5 file with grades, patch order and reference pixels. |
+| `splits` | Restored directory containing `splits.json` and `cv_folds.json`. |
+| `ours` | Parent of the archived `kl/` and `kl_oarsi/` directories, including the original training and prediction records. |
+| `scheme` | Tiulpin 2018 `scheme_c` directory with five folds, three seeds per fold and ensemble results. |
+
+Choose an output directory separate from all inputs. Use `cpu`, `cuda`
+or `mps` for Quantus. The original study used `mps`.
+
+```bash
+cam_out="$private/hirescam"
+device=cpu
+(
+  set -eu
+  for stage in prepare hirescam anatomy quantus
+  do
+    bash command_explainability.sh "$stage" --config "$images" --out "$cam_out" --device "$device"
+  done
+)
+```
+
+Set `hirescam` in the [numerical configuration](numerics.md#requirements-and-inputs)
+to the full path of `$cam_out`. The `all`, `figures` and `report` actions
+of `command_explainability.sh` produce the [historical report and figures](../archive/v1.0.0/docs/hirescam.md)
+and require the original nine-case selection.
+
+</details>

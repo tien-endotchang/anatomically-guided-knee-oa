@@ -1,12 +1,16 @@
 \begingroup\centering
 \fontsize{8.45}{9.46}\selectfont
-\setlength{\tabcolsep}{1.1pt}\renewcommand{\arraystretch}{1.1}
-\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcrrrcc@{}}\hline
+\setlength{\tabcolsep}{1.1pt}
+\renewcommand{\arraystretch}{1.0}
+
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcrrrcc@{}}
+\hline
  &  & \multicolumn{3}{c}{Spearman $\rho$} & \multicolumn{2}{c}{Paired $\Delta\rho$ [95\% CI]} \\
 \cline{3-5}\cline{6-7}
 Feature & Knees / people & KL-only & Joint & T18 & Joint $-$ KL-only & Joint $-$ T18 \\
 \hline
-\multicolumn{7}{l}{\textit{A. Native coverage (Table IV)}} \\
+
+\multicolumn{7}{l}{\textit{A. Native coverage (pixels covered by the model being evaluated, as in Table~IV)}} \\
 JSN & \StudyCell{pair}{JSN/support} & \StudyCell{rho}{JSN/native/KL} & \StudyCell{rho}{JSN/native/Joint} & \StudyCell{rho}{JSN/native/Tiulpin} & \StudyCell{rhoCI}{JSN/native/vsKL} & \StudyCell{rhoCI}{JSN/native/vsTiulpin} \\
 OS & \StudyCell{pair}{OS/support} & \StudyCell{rho}{OS/native/KL} & \StudyCell{rho}{OS/native/Joint} & \StudyCell{rho}{OS/native/Tiulpin} & \StudyCell{rhoCI}{OS/native/vsKL} & \StudyCell{rhoCI}{OS/native/vsTiulpin} \\
 \hline
@@ -17,7 +21,8 @@ OSTM & \StudyCell{pair}{OSTM/support} & \StudyCell{rho}{OSTM/native/KL} & \Study
 JSNL & \StudyCell{pair}{JSNL/support} & \StudyCell{rho}{JSNL/native/KL} & \StudyCell{rho}{JSNL/native/Joint} & \StudyCell{rho}{JSNL/native/Tiulpin} & \StudyCell{rhoCI}{JSNL/native/vsKL} & \StudyCell{rhoCI}{JSNL/native/vsTiulpin} \\
 JSNM & \StudyCell{pair}{JSNM/support} & \StudyCell{rho}{JSNM/native/KL} & \StudyCell{rho}{JSNM/native/Joint} & \StudyCell{rho}{JSNM/native/Tiulpin} & \StudyCell{rhoCI}{JSNM/native/vsKL} & \StudyCell{rhoCI}{JSNM/native/vsTiulpin} \\
 \hline
-\multicolumn{7}{l}{\textit{B. Common coverage}} \\
+
+\multicolumn{7}{l}{\textit{B. Common coverage (pixels covered by all three models)}} \\
 JSN & \StudyCell{pair}{JSN/support} & \StudyCell{rho}{JSN/common/KL} & \StudyCell{rho}{JSN/common/Joint} & \StudyCell{rho}{JSN/common/Tiulpin} & \StudyCell{rhoCI}{JSN/common/vsKL} & \StudyCell{rhoCI}{JSN/common/vsTiulpin} \\
 OS & \StudyCell{pair}{OS/support} & \StudyCell{rho}{OS/common/KL} & \StudyCell{rho}{OS/common/Joint} & \StudyCell{rho}{OS/common/Tiulpin} & \StudyCell{rhoCI}{OS/common/vsKL} & \StudyCell{rhoCI}{OS/common/vsTiulpin} \\
 \hline
@@ -27,6 +32,12 @@ OSTL & \StudyCell{pair}{OSTL/support} & \StudyCell{rho}{OSTL/common/KL} & \Study
 OSTM & \StudyCell{pair}{OSTM/support} & \StudyCell{rho}{OSTM/common/KL} & \StudyCell{rho}{OSTM/common/Joint} & \StudyCell{rho}{OSTM/common/Tiulpin} & \StudyCell{rhoCI}{OSTM/common/vsKL} & \StudyCell{rhoCI}{OSTM/common/vsTiulpin} \\
 JSNL & \StudyCell{pair}{JSNL/support} & \StudyCell{rho}{JSNL/common/KL} & \StudyCell{rho}{JSNL/common/Joint} & \StudyCell{rho}{JSNL/common/Tiulpin} & \StudyCell{rhoCI}{JSNL/common/vsKL} & \StudyCell{rhoCI}{JSNL/common/vsTiulpin} \\
 JSNM & \StudyCell{pair}{JSNM/support} & \StudyCell{rho}{JSNM/common/KL} & \StudyCell{rho}{JSNM/common/Joint} & \StudyCell{rho}{JSNM/common/Tiulpin} & \StudyCell{rhoCI}{JSNM/common/vsKL} & \StudyCell{rhoCI}{JSNM/common/vsTiulpin} \\
-\hline\end{tabular*}\par
-\vspace{2.5pt}\begin{minipage}{\linewidth}\fontsize{8}{9.4}\selectfont\raggedright T18 = Tiulpin 2018. Bold marks the highest $\rho$ per row. The first two rows in each panel use medial minus lateral differences and exclude ties in the reference scores. The other six use mean regional attribution. We resampled participants 10,000 times per endpoint, retained eligible knees and models together, recomputed ranks with midranks for ties and used the 2.5th and 97.5th percentiles of the paired differences. Intervals are pointwise.\end{minipage}\par
+\hline
+\end{tabular*}\par
+
+\vspace{2.5pt}
+\begin{minipage}{\linewidth}
+\fontsize{8}{9.4}\selectfont\raggedright
+T18 = Tiulpin 2018 ensemble. Bold marks the highest $\rho$ per row. Compartment-level associations (JSN, OS) use medial--lateral differences in mean attribution and severity, excluding knees with equal scores on both sides. Region-level associations use all 786 knees (KL~2--4). We computed $\Delta\rho$ before rounding. Pointwise 95\% CIs use 10,000 participant bootstrap resamples with reranking and midranks for ties.
+\end{minipage}\par
 \endgroup

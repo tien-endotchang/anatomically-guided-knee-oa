@@ -9,48 +9,100 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from PIL import Image
 
+from kneeoa.numerics.bundle import Bundle
+from kneeoa.numerics.quantus import summarize
+from kneeoa.numerics.reference import INVENTORY, compare_rows
 from kneeoa.publication.diagrams import parts
 from kneeoa.publication.drawing import register
 from kneeoa.publication.examples import grid41
 from kneeoa.publication.matrices import Matrices, check_cells
-from kneeoa.publication.release import TABLES, confirm, expected, inventory
+from kneeoa.publication.release import STAGES, TABLES, confirm, expected, inventory, statistics
 from kneeoa.publication.tables import LAYOUT, TOKEN, display, interval_side, render
-from kneeoa.publication.values import interval, one, score
+from kneeoa.publication.values import METHODS, METRICS, interval, one, quantus, score
+
+
+class QuantusCells(unittest.TestCase):
+    @staticmethod
+    def rows(gaps=(0, 0, 0)):
+        # One participant per grade at KL 2–4. Opposite contrasts also catch
+        # accidental swaps between the two columns in Table S5.
+        scores = np.full((5, 5, len(METHODS), len(METRICS)), 0.5)
+        faith = scores[2:, :, :, METRICS.index("faithfulness")]
+        faith[:, :, METHODS.index("KL-only")] -= np.asarray(gaps)[:, None]
+        faith[:, :, METHODS.index("Tiulpin 2018")] += np.asarray(gaps)[:, None]
+        summary, folds, pairs = summarize(
+            scores, {"grade": np.arange(5), "person": np.array([0, 0, 1, 2, 3])}
+        )
+        return {
+            "quantus_summary": summary,
+            "quantus_contrasts": pairs,
+            "quantus_folds": [dict(r, fold=str(r["fold"])) for r in folds],
+            "quantus_validity": [
+                dict(metric="per_fit", index=str(i), value=5) for i in range(5)
+            ],
+        }
+
+    @staticmethod
+    def cells(rows):
+        values = {"oai/Knees": 5, "oai/Participants": 4}
+        quantus(rows, values)
+        return values
+
+    def test_kl_2_4_faithfulness_preserves_each_bootstrap_interval(self):
+        for gaps in ((1, 2, 3), (-3, -2, -1), (-1, 0, 1), (0, 1, 2), (-2, -1, 0)):
+            with self.subTest(gaps=gaps):
+                rows = self.rows(np.array(gaps) / 8)
+                values = self.cells(rows)
+                for model, sign in (("KL-only", 1), ("Tiulpin 2018", -1)):
+                    ci = values[f"2-4/faithfulness/vs{model}"]
+                    expected = sign * np.asarray(gaps) / 8
+                    self.assertEqual(ci["low"], expected.min())
+                    self.assertEqual(ci["high"], expected.max())
+                    self.assertEqual(ci["delta"], expected.mean())
+
+    def test_incomplete_bootstrap_and_wrong_difference_are_rejected(self):
+        rows = self.rows()
+        pair = one(
+            rows["quantus_contrasts"], group="2-4", metric="faithfulness",
+            model_a="Joint", model_b="KL-only",
+        )
+        pair["finite_draws"] = 9999
+        with self.assertRaisesRegex(ValueError, "Incomplete Quantus bootstrap"):
+            self.cells(rows)
+        pair.update(finite_draws=10000, delta=0.1)
+        with self.assertRaisesRegex(ValueError, "Wrong Quantus contrast"):
+            self.cells(rows)
+
+    def test_five_fit_counts_require_the_same_support_across_methods(self):
+        rows = self.rows()
+        rows["quantus_folds"][0]["n"] -= 1
+        with self.assertRaisesRegex(ValueError, "Different valid knees"):
+            self.cells(rows)
+
+    def test_reference_catches_drift_even_when_both_intervals_include_zero(self):
+        rows = self.rows((-0.125, 0, 0.125))
+        key = "2-4/faithfulness/vsKL-only"
+        original = self.cells(rows)[key]
+        pair = one(
+            rows["quantus_contrasts"], group="2-4", metric="faithfulness",
+            model_a="Joint", model_b="KL-only",
+        )
+        pair["high"] += 0.00001
+        changed = self.cells(rows)[key]
+        self.assertEqual(display("metricCI", original), display("metricCI", changed))
+        with self.assertRaisesRegex(ValueError, "Numeric mismatch"):
+            compare_rows([changed], [original])
 
 
 class Cells(unittest.TestCase):
-    def test_five_fit_counts_require_the_same_support_across_methods(self):
-        from kneeoa.publication.values import METHODS, quantus
-
-        rows = {"quantus_summary": [], "quantus_contrasts": [], "quantus_folds": []}
-        criteria = {"metric": "sparseness", "group": "all"}
-        for i, method in enumerate(METHODS):
-            rows["quantus_summary"].append(
-                criteria
-                | {
-                    "model": method,
-                    "mean": 0.5,
-                    "fold_sd": 0,
-                    "eligible_knees": 4,
-                    "eligible_people": 3,
-                }
-            )
-            rows["quantus_contrasts"].append(
-                criteria
-                | {
-                    "model_a": "Joint",
-                    "model_b": method,
-                    "finite_draws": 10000,
-                    "delta": 0,
-                    "low": -1,
-                    "high": 1,
-                }
-            )
-            rows["quantus_folds"].append(
-                criteria | {"model": method, "fold": "1", "n": 4 - (i == 2)}
-            )
-        with self.assertRaisesRegex(ValueError, "Different valid knees"):
-            quantus(rows, {"oai/Knees": 4, "oai/Participants": 3})
+    def test_non_finite_estimates_and_bounds_are_rejected(self):
+        for field in ("delta", "low", "high"):
+            for bad in ("nan", "-inf", "inf"):
+                with self.subTest(field=field, value=bad):
+                    row = {"delta": 0, "low": -1, "high": 1}
+                    row[field] = bad
+                    with self.assertRaisesRegex(ValueError, "Non-finite"):
+                        interval(row)
 
     def test_best_is_selected_before_rounding(self):
         a, b = ({"v": x, "sd": "0.004"} for x in ("0.17011", "0.17010"))
@@ -170,6 +222,23 @@ class Art(unittest.TestCase):
 
 
 class PublicationChecks(unittest.TestCase):
+    def test_refit_statistics_cannot_certify_the_paper_reference(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            artifacts = json.loads(INVENTORY.read_text())["artifacts"]
+            for stage in STAGES:
+                bundle = Bundle(root, stage)
+                bundle.settings.update(refit={"kl": "new", "kl_oarsi": "new"}, draws=10000)
+                for name, item in artifacts.items():
+                    if item["stage"] == stage:
+                        bundle.write(Path(name).stem, [{"value": 0}])
+                if stage == "cohort":
+                    bundle.track("oarsi", root / "oarsi/oarsi_classification.csv")
+                bundle.finish(None)
+            self.assertEqual(set(statistics(root)), set(STAGES))
+            with self.assertRaisesRegex(ValueError, "Refits cannot certify"):
+                statistics(root, reference=root / "reference")
+
     def test_complete_inventory(self):
         files = expected("all", False)
         self.assertEqual(len([p for p in files if p.startswith("figures/")]), 14)

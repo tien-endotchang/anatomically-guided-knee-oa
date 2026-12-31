@@ -21,6 +21,7 @@ from tempfile import mkdtemp
 import cv2
 
 from kneeoa.data.cv_protocol import digest
+from kneeoa.data.most_paths import most_sources
 
 from .roi import FEMUR, PLATEAU, ROI_SIZE, bilateral, check_roi, extract, orientation, read_xray
 from .sources import cohort, index_sources
@@ -215,6 +216,8 @@ def main():
     args = parser.parse_args()
     if args.sample and args.dataset != "oai":
         parser.error("--sample is restricted to OAI")
+    if args.action == "prepare" and args.dataset == "most" and args.images is None and args.points is None:
+        args.images, args.points = most_sources(args.out)
     labels, records = cohort(args.dataset, args.h5)
     if args.action == "prepare":
         if not (args.images and args.points):

@@ -3,11 +3,13 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import cv2
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
+from torchvision import models
 
 from kneeoa.data.cv_protocol import digest, fold_ids
 from kneeoa.methods.densenet_drs import custom_models
@@ -15,7 +17,7 @@ from kneeoa.methods.densenet_drs.dataset import Knees, fold_datasets, test_datas
 from kneeoa.methods.densenet_drs.preprocessing import checksum, validate
 from kneeoa.methods.densenet_drs.roi import FEMUR, PLATEAU, ROI_SIZE, check_roi, extract
 from kneeoa.methods.densenet_drs.inference_k_fold import load_checkpoint, predict, result_hashes, verified_complete
-from kneeoa.methods.densenet_drs.train import STUDY, fit, fold_complete, model_key
+from kneeoa.methods.densenet_drs.train import MODELS, STUDY, file_hash, fit, fold_complete, model_key
 
 
 def landmarks():
@@ -209,6 +211,64 @@ class Training(unittest.TestCase):
 
 
 class Inference(unittest.TestCase):
+    def test_densenet_offline_single_and_drs(self):
+        old = torch.get_num_threads()
+        self.addCleanup(torch.set_num_threads, old)
+        torch.set_num_threads(2)
+        protocol = fake_protocol()
+        train, val, _ = fold_ids(protocol, 1)
+        key = "densenet121"
+        weights = models.DenseNet121_Weights.IMAGENET1K_V1
+        # Exercise the training constructor without fetching the ImageNet file.
+        with patch.object(models, "densenet121", wraps=models.densenet121) as build, patch.object(
+            type(weights), "get_state_dict", return_value=models.densenet121(weights=None).state_dict()
+        ):
+            reference = MODELS[key]().eval()
+            build.assert_called_with(weights=weights)
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            type(weights), "get_state_dict", side_effect=AssertionError("ImageNet access at inference")
+        ) as download:
+            root = Path(tmp)
+            path = root / "fold1"
+            path.mkdir()
+            images = torch.randn(2, 3, ROI_SIZE, ROI_SIZE)
+            batch = [(images, torch.tensor([1, 2]), protocol["test_ids"])]
+            nets, logits = [], []
+
+            def save(seed, state):
+                torch.save(dict(model=key, fold=1, protocol_sha256=digest(protocol),
+                                train_ids_sha256=digest(list(train)), val_ids_sha256=digest(list(val)),
+                                config=dict(seed=seed), selection=dict(epoch=1, validation={}),
+                                state_dict=state), path / "best.pt")
+                (path / "complete.json").write_text(json.dumps(dict(sha256=file_hash(path / "best.pt"))))
+
+            for seed in (42, 21, 84):
+                # Distinct classifier parameters and batch normalization buffers per member.
+                with torch.no_grad():
+                    reference.classifier.bias[0] = seed / 10
+                    reference.features.norm0.running_mean.fill_(seed / 100)
+                save(seed, reference.state_dict())
+                net, record = load_checkpoint(root, key, 1, protocol, "cpu", seed)
+                self.assertEqual(record["seed"], seed)
+                self.assertFalse(net.training)
+                with torch.inference_mode():
+                    logits.append(reference(images))
+                    torch.testing.assert_close(net(images), logits[-1], rtol=0, atol=0)
+                nets.append(net)
+            for count in (1, 3):
+                scores = predict(nets[:count], batch, "cpu")
+                expected = torch.softmax(sum(logits[:count]), 1).numpy()
+                np.testing.assert_array_equal(scores["prob_kl"], expected)
+                np.testing.assert_array_equal(scores["pred_kl"], expected.argmax(1))
+
+            partial = reference.state_dict()
+            del partial["classifier.bias"]
+            save(42, partial)
+            with self.assertRaisesRegex(RuntimeError, "classifier.bias"):
+                load_checkpoint(root, key, 1, protocol, "cpu")
+            download.assert_not_called()
+
     def test_skip_complete(self):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory) / 'oai'

@@ -7,9 +7,9 @@
     "most_images": "licensed/most/images",
     "most_points": "licensed/most/points"
   },
-  "scheme": "baselines/scheme_c",
-  "tiulpin": "baselines/tiulpin2020",
-  "most_cache": "baselines/roi/most",
+  "scheme": "baselines/t18/runs/scheme_c",
+  "tiulpin": "baselines/t20/runs/tiulpin2020",
+  "most_cache": "baselines/t20/inputs/most",
   "hcgn": "baselines/hcgn/kl",
   "antony": "baselines/densenet_drs/antonycnn/kl",
   "dense": "baselines/densenet_drs/densenet121/kl",

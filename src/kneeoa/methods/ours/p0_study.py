@@ -14,15 +14,18 @@ import numpy as np
 import torch
 
 from kneeoa.config import ROOT
+from kneeoa.evaluation import most_joint
 from kneeoa.data.cv_protocol import digest
 
 from . import inference_k_fold as inference
+from . import mil_inference as mil
 from .config import DEFAULT_H5_FILE, MOST_H5_FILE, TASKS
 from .dataset import KneeMILDataset, check_h5, mil_collate_fn
 from .model import HEADS, build_model, set_eval_bn
 from .myutils import compute_class_weights, create_transforms
 from .p0 import read, sha
-from .p0_fit import dump, restore_rng, train_fold, utc
+from .p0_fit import dump, train_fold, utc
+from .resume import bind_training, check_prefix, finish_fold, fixed, require_training_gpu, restore_fold
 from .train_k_fold import git_commit, result_hashes, selection_score
 
 # Resolved P0 entries in the original 2C plan. Preserve even the metadata in the digest.
@@ -78,14 +81,6 @@ def prepare(h5, protocol, settings, smoke=False):
     return jobs
 
 
-def fixed(path, data):
-    if path.exists():
-        if read(path) != data:
-            raise ValueError(f"Existing run differs at {path}. Original files preserved.")
-    else:
-        dump(path, data)
-
-
 def write_csv(path, rows):
     tmp = path.with_suffix(".tmp")
     with tmp.open("w", newline="") as stream:
@@ -93,13 +88,6 @@ def write_csv(path, rows):
         writer.writeheader()
         writer.writerows(rows)
     tmp.replace(path)
-
-
-def verify(directory, spec):
-    manifest = read(directory / "verified.json")
-    if manifest["spec"] != spec or any(sha(directory / k) != v for k, v in manifest["files"].items()):
-        raise ValueError(f"Fold integrity failure: {directory}")
-    return manifest
 
 
 def publish(root, config, protocol, folders):
@@ -149,9 +137,8 @@ def check_device_forward(device):
 
 def execute(out, h5, protocol, jobs, revision, smoke=False, *, placement=None):
     device = "cpu" if smoke else "cuda"
-    if not smoke and torch.cuda.device_count() != 1:
-        raise RuntimeError("Select one visible CUDA device for study training")
     if not smoke:
+        require_training_gpu()
         check_device_forward(device)
     total = 5 * len(jobs)
     stamp = dict(
@@ -165,13 +152,11 @@ def execute(out, h5, protocol, jobs, revision, smoke=False, *, placement=None):
         cuda=torch.version.cuda,
         gpu=None if smoke else torch.cuda.get_device_name(),
     )
-    if not smoke:
-        stamp["gpu_uuid"] = str(getattr(torch.cuda.get_device_properties(0), "uuid", None))
     if placement:
         if placement != "grid41_v1" or [plan for plan, _ in jobs] != plans():
             raise ValueError("Grid41 requires the two seed-42 plans")
         stamp["placement"] = placement
-    fixed(out / "identity.json", stamp)
+    stamp, gpu_uuid = bind_training(out, stamp)
     rows = []
     for plan, folds in jobs:
         task = plan["task"]
@@ -211,14 +196,12 @@ def execute(out, h5, protocol, jobs, revision, smoke=False, *, placement=None):
         np.random.seed(cfg.SEED)
         torch.manual_seed(cfg.SEED)
         folders = []
+        check_prefix(root, len(folds), exported=(root / "train").exists())
         for f, weights in enumerate(folds, 1):
             folder = root / f"fold{f}"
             spec = digest([stamp, plan, vars(cfg), f])
             if folder.exists():
-                verify(folder, spec)
-                restore_rng(
-                    torch.load(folder / f"rng_fold{f}.pt", weights_only=True, map_location="cpu")
-                )
+                restore_fold(folder, spec, f)
                 print("Verified, skipping", tag, f, flush=True)
             else:
                 tmp = Path(mkdtemp(prefix=f".partial-fold{f}-", dir=root))
@@ -226,11 +209,7 @@ def execute(out, h5, protocol, jobs, revision, smoke=False, *, placement=None):
                 dump(out / "status.json", dict(status, state="running"))
                 print("Starting", tag, f, utc(), flush=True)
                 train_fold(tmp, protocol, plan, cfg, f, weights)
-                dump(
-                    tmp / "verified.json", dict(spec=spec, files={v.name: sha(v) for v in tmp.iterdir()})
-                )
-                verify(tmp, spec)
-                tmp.rename(folder)
+                finish_fold(tmp, folder, spec, gpu_uuid)
             folders.append(folder)
             row = read(folder / f"summary_fold{f}.json")
             row.update(
@@ -310,12 +289,51 @@ def selected_model(folder, plan, protocol, fold, device):
     return model.to(device).eval(), transform
 
 
-def evaluate(out, plan, protocol, dataset, path, ids, device, smoke=False, *, placement=None):
+def replay(folder, plan, protocol, dataset, path, ids, device, target, full):
+    """Reload each selected checkpoint without replacing any grading output."""
+    # The MOST joint pilot and full replay already cover all seven heads in most-ours.
+    count = len(ids) if full else min(len(ids), 16)
+    # Match the original batch boundaries. Missing OARSI labels do not remove a logit.
+    keys = ids[:count]
+    for fold in most_joint.FOLDS:
+        model, transform = selected_model(folder, plan, protocol, fold, device)
+        ds = KneeMILDataset(path, keys, "kl", transform)
+        loader = torch.utils.data.DataLoader(ds, batch_size=16, shuffle=False, collate_fn=mil_collate_fn)
+        rows, saved = mil.load(target, plan["task"], fold, ids)
+        start = 0
+        with torch.inference_mode():
+            for bags, _, names, _ in loader:
+                stop = start + len(bags)
+                actual = model([bag.to(device) for bag in bags])[0]
+                if torch.is_tensor(actual):
+                    actual = {"kl": actual}
+                if set(actual) != set(saved) or not np.array_equal(names, keys[start:stop]):
+                    raise ValueError("Wrong MIL replay IDs or heads")
+                for h, z in actual.items():
+                    z = z.cpu()
+                    expected = saved[h][start:stop]
+                    error = (expected - z).abs().max().item()
+                    prob = z.softmax(1).numpy()
+                    diff = np.abs(rows["prob_" + h][start:stop] - prob).max()
+                    changed = np.count_nonzero(rows["pred_" + h][start:stop] != prob.argmax(1))
+                    if not (error <= mil.ATOL and diff <= mil.ATOL and changed == 0):
+                        raise ValueError(f"MIL replay {dataset}/{plan['task']} {device} fold={fold} "
+                                         f"head={h} logits={error} probability={diff} changed={changed}")
+                start = stop
+        if start != count:
+            raise ValueError("Incomplete MIL replay")
+    print(f"Verified {dataset}/{plan['task']} on {device}: {len(keys)} knees per fold", flush=True)
+
+
+def evaluate(out, plan, protocol, dataset, path, ids, device, smoke=False, *, placement=None,
+             verify_full=False, h5_hash=None):
     if placement and dataset != "oai":
         raise ValueError("Grid41 evaluates OAI only")
     folder = verify_training(out, plan, protocol, smoke, placement=placement)
     task = plan["task"]
     labels = task if dataset == "oai" else "kl"
+    joint = dataset == "most" and task == "kl_oarsi"
+    device = mil.resolve(device)
     target = folder.parent / dataset
     inputs = dict(
         dataset=dataset,
@@ -326,10 +344,17 @@ def evaluate(out, plan, protocol, dataset, path, ids, device, smoke=False, *, pl
         train_sha256=sha(folder / "completed.json"),
         h5=str(path.resolve()),
         h5_mtime_ns=path.stat().st_mtime_ns,
+        **mil.runtime(device),
     )
+    if not placement:
+        inputs.update(mil_format=mil.FORMAT, h5_sha256=h5_hash or sha(path), ids=digest(list(ids)))
     if target.exists():
         if read(target / "completed.json") != dict(inputs=inputs, files=inference.result_hashes(target)):
-            raise ValueError("Existing predictions differ")
+            raise ValueError(f"Existing predictions differ at {target}. Check the device or use a fresh run.")
+        if not placement:
+            mil.verify(target, folder, inputs)
+            if verify_full and not joint:
+                replay(folder, plan, protocol, dataset, path, ids, device, target, True)
         return
     config = read(folder / "config.json")
     report = dict(
@@ -341,22 +366,26 @@ def evaluate(out, plan, protocol, dataset, path, ids, device, smoke=False, *, pl
             k: config[k] for k in ("git_commit", "bn_momentum", "scheduler_loss", "inference_bn")
         },
         training_missing=config["missing"],
-        device=device,
         selection=plan["selection"],
     )
     with TemporaryDirectory(dir=folder.parent) as tmp:
         work = Path(tmp) / dataset
         work.mkdir()
+        exports = []
         for fold in range(1, 6):
             model, transform = selected_model(folder, plan, protocol, fold, device)
             ds = KneeMILDataset(path, ids, labels, transform)
             loader = torch.utils.data.DataLoader(
                 ds, batch_size=16, shuffle=False, collate_fn=mil_collate_fn
             )
-            rows, scores = inference.predict(
-                model, loader, device, plan["missing"] if labels != "kl" else None
+            rows, scores, logits = mil.capture(
+                model, loader, device, task, plan["missing"] if labels != "kl" else None
             )
             np.savez_compressed(work / f"test_pred_fold{fold}.npz", **rows)
+            if joint:
+                exports.append(most_joint.save(work, fold, rows, logits, most_joint.mil_source(folder, fold)))
+            elif not placement:
+                exports.append(mil.save(work, folder, task, fold, rows, logits))
             report["folds"].append(scores)
             name = f"best_model_{plan['selection']}_kappa_fold{fold}.pth"
             meta = read(folder / (name + ".json"))
@@ -369,12 +398,22 @@ def evaluate(out, plan, protocol, dataset, path, ids, device, smoke=False, *, pl
             for metric in ("acc", "f1", "kappa"):
                 values = [r[head][metric] for r in report["folds"]]
                 report["summary"][head][metric] = dict(mean=np.mean(values), std=np.std(values))
+        if joint:
+            report["joint_logits"] = most_joint.finish(
+                work, "s42", digest(protocol), inputs["h5_sha256"], device, exports
+            )
+        elif not placement:
+            report["mil_logits"] = exports
         dump(work / "metrics.json", report)
+        if not placement:
+            mil.verify(work, folder, inputs)
+            if not joint:
+                replay(folder, plan, protocol, dataset, path, ids, device, work, verify_full)
         dump(work / "completed.json", dict(inputs=inputs, files=inference.result_hashes(work)))
         work.rename(target)
 
 
-def run(out, action):
+def run(out, action, device="auto", verify_full=False):
     from kneeoa.data.generate_cv_folds import restore_protocol
 
     h5 = DEFAULT_H5_FILE
@@ -384,6 +423,9 @@ def run(out, action):
     print("Verified P0 settings and five training partitions for both tasks")
     if action == "check":
         return
+    if action != "train":
+        device = mil.resolve(device)
+        print("MIL grading device:", device, flush=True)
     if action in ("train", "all"):
         execute(out, h5, protocol, jobs, git_commit())
     for dataset, path in (("oai", h5), ("most", MOST_H5_FILE)):
@@ -395,6 +437,7 @@ def run(out, action):
             )
             if len(ids) != (1794 if dataset == "oai" else 5376):
                 raise ValueError("Unexpected cohort size")
+            h5_hash = sha(path)
             for plan, _ in jobs:
                 evaluate(
                     out,
@@ -403,7 +446,7 @@ def run(out, action):
                     dataset,
                     path,
                     ids,
-                    "cuda" if torch.cuda.is_available() else "cpu",
+                    device, verify_full=verify_full, h5_hash=h5_hash,
                 )
 
 
@@ -411,11 +454,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("check", "train", "test-oai", "test-most", "all"))
     parser.add_argument("--out", type=Path, required=True, help="Private P0 run directory")
+    mil.add_device(parser)
+    parser.add_argument("--verify-full", action="store_true",
+                        help="Replay both OAI models and KL-only MOST. Joint MOST uses most-ours.")
     args = parser.parse_args()
+    if args.verify_full and args.action in ("check", "train"):
+        parser.error("--verify-full requires evaluation")
     args.out.mkdir(parents=True, exist_ok=True)
     with (args.out / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        run(args.out.resolve(), args.action)
+        run(args.out.resolve(), args.action, args.mil_inference_device, args.verify_full)
 
 
 if __name__ == "__main__":

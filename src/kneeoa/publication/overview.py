@@ -253,7 +253,7 @@ def _draw(assets, destination):
     group("patch-maps")
     stack(825, "overlays", 796)
     label(849.5, 52, "Patch maps", 20)
-    label(849.5, 267, "One fit", 18)
+    label(849.5, 267, "One fold", 18)
     group("heatmap")
     go(888, 150, 910, 150)
     label(1005, 55, "KL attribution", 20)

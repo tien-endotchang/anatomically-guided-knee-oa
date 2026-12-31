@@ -83,6 +83,10 @@ def verified(root, task, dataset, *, grid=False):
         raise ValueError("Refit predictions do not belong to this training export")
     verify_files(pred, record["files"])
     report = read(pred / "metrics.json")
+    if not grid:
+        from kneeoa.methods.ours import mil_inference
+
+        mil_inference.verify(pred, folder, key)
     if (
         report["task"] != task
         or report["dataset"] != dataset

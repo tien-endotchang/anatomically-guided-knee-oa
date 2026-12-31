@@ -106,21 +106,15 @@ def run(config, out):
         directory = config["most_oarsi"][k]
         meta = read(out.track(f"most/{k}/run", directory / "run.json"))
         if "refit" in config:
-            require(meta["model"] == k and not meta.get("mode") and "paper_members" not in meta,
-                    "Use strict refit predictions")
+            from kneeoa.evaluation.most_export import validate_run
+            validate_run(config, k, meta)
+        else:
+            require("format" not in meta, "Refit outputs cannot certify paper results")
         require(meta["h5"] == out.sources["most"] and meta["protocol"] == PORTABLE_SHA256
                 and (labels_key is None or labels_key == meta["labels"]), "MOST input mismatch")
         labels_key = meta["labels"]
         for f, record in zip(FOLDS, meta["folds"], strict=True):
             check_members(directory, k, f, record, required="refit" in config)
-            if "refit" in config:
-                if k == "ours":
-                    filename = f"train/best_model_avg_kappa_fold{f}.pth"
-                    expected = [sha(paths["ours/kl_oarsi"] / filename)]
-                else:
-                    expected = read(paths["tiulpin2020/kl_oarsi"] / "most/metrics.json")["checkpoints"][f-1]
-                require(record["weights"] == expected and record["replay"]["changed"] == 0,
-                        "Wrong MOST model or changed KL predictions")
             if k == "ours" and "members" in record:
                 require(config["most_seeds"] == directory, "Unexpected member directory")
             name = f"test_pred_fold{f}.npz"

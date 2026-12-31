@@ -1,4 +1,4 @@
-"""Additional P0 seeds and within-fold CPU logit sums from 05ee3dc."""
+"""Additional P0 seeds and within-fold logit sums using the original seed-42 evaluation."""
 
 import argparse
 import fcntl
@@ -10,12 +10,14 @@ import torch
 from torch.utils.data import DataLoader
 
 from kneeoa.data.cv_protocol import digest
+from kneeoa.evaluation import most_joint
 from kneeoa.data.generate_cv_folds import restore_protocol
 
+from . import mil_inference as mil
 from . import p0_study as study
 from .config import DEFAULT_H5_FILE, MOST_H5_FILE, TASKS
 from .dataset import KneeMILDataset, check_h5, mil_collate_fn
-from .inference_k_fold import most_ids, predict
+from .inference_k_fold import most_ids
 from .model import HEADS
 from .myutils import compute_metrics
 from .p0 import read, sha
@@ -41,23 +43,6 @@ def plans():
                 )
             )
     return jobs
-
-
-def predict_member(model, loader, missing):
-    """Keep unmodified model outputs while using the shared prediction and metric checks."""
-    logits = {}
-
-    def forward(bags):
-        result = model(bags)
-        outputs = result[0]
-        for head, z in ({"kl": outputs} if torch.is_tensor(outputs) else outputs).items():
-            logits.setdefault(head, []).append(z.cpu().numpy())
-        return result
-
-    rows, scores = predict(forward, loader, "cpu", missing)
-    for head in scores:
-        rows["logits_" + head] = np.concatenate(logits[head])
-    return rows, scores
 
 
 def combine(members, heads):
@@ -93,7 +78,8 @@ def combine(members, heads):
     return rows, metrics
 
 
-def evaluate(out, original, protocol, cohorts, *, fixture=False):
+def evaluate(out, original, protocol, cohorts, *, fixture=False, device="auto"):
+    device = mil.resolve(device)
     jobs = {(p["task"], p["seed"]): p for p in [*study.plans(), *plans()]}
     models = {
         (task, seed): study.verify_training(original if seed == 42 else out, plan, protocol, fixture)
@@ -104,6 +90,14 @@ def evaluate(out, original, protocol, cohorts, *, fixture=False):
         h5={d: sha(path) for d, (path, ids) in cohorts.items()},
         cohorts={d: digest(list(ids)) for d, (path, ids) in cohorts.items()},
     )
+    # Standalone evaluation can follow training. Existing outputs must match exactly.
+    identity.update(runtime=mil.runtime(device), seed42={})
+    for dataset, (path, ids) in cohorts.items():
+        for task in TASKS:
+            study.evaluate(original, jobs[task, 42], protocol, dataset, path, ids, device, fixture,
+                           h5_hash=identity["h5"][dataset])
+            primary = models[task, 42].parent / dataset
+            identity["seed42"][f"{task}/{dataset}"] = sha(primary / "completed.json")
     target = out / "results"
     if target.exists():
         files = read(target / "complete.json")
@@ -118,7 +112,7 @@ def evaluate(out, original, protocol, cohorts, *, fixture=False):
         results = Path(tmp) / "results"
         results.mkdir()
         dump(results / "inputs.json", identity)
-        export(results, jobs, models, protocol, cohorts)
+        export(results, jobs, models, protocol, cohorts, identity["h5"], device)
         dump(results / "complete.json", inventory(results))
         results.rename(target)
 
@@ -131,7 +125,7 @@ def inventory(root):
     }
 
 
-def export(results, jobs, folders, protocol, cohorts):
+def export(results, jobs, folders, protocol, cohorts, inputs, device):
     summary, comparisons = [], []
     for task in TASKS:
         models = {s: folders[task, s] for s in SEEDS}
@@ -139,6 +133,8 @@ def export(results, jobs, folders, protocol, cohorts):
             labels = task if dataset == "oai" else "kl"
             heads = list(HEADS) if labels == "kl_oarsi" else ["kl"]
             scores = {name: [] for name in NAMES}
+            joint = dataset == "most" and task == "kl_oarsi"
+            exports = {s: [] for s in (21, 84)}
             # Reuse raw patches only. Each member still uses its own fold transform.
             ds = KneeMILDataset(h5, ids, labels, None)
             for fold in range(1, 6):
@@ -149,15 +145,25 @@ def export(results, jobs, folders, protocol, cohorts):
                     target = (
                         results / f"seed{seed}" / "ours" / task / dataset / f"test_pred_fold{fold}.npz"
                     )
-                    model, ds.transform = study.selected_model(
-                        folder, jobs[task, seed], protocol, fold, "cpu"
-                    )
-                    loader = DataLoader(ds, batch_size=16, shuffle=False, collate_fn=mil_collate_fn)
-                    members[seed], metrics = predict_member(
-                        model, loader, "mask" if labels == "kl_oarsi" else None
-                    )
+                    if seed == 42:
+                        primary = folder.parent / dataset
+                        rows, logits = mil.load(primary, task, fold, ids)
+                        metrics = read(primary / "metrics.json")["folds"][fold - 1]
+                    else:
+                        model, ds.transform = study.selected_model(
+                            folder, jobs[task, seed], protocol, fold, device
+                        )
+                        loader = DataLoader(ds, batch_size=16, shuffle=False, collate_fn=mil_collate_fn)
+                        rows, metrics, logits = mil.capture(
+                            model, loader, device, task, "mask" if labels == "kl_oarsi" else None
+                        )
+                    members[seed] = dict(rows, **{"logits_" + h: logits[h].numpy() for h in heads})
                     target.parent.mkdir(parents=True, exist_ok=True)
                     np.savez_compressed(target, **members[seed])
+                    if joint and seed != 42:
+                        exports[seed].append(most_joint.save(
+                            target.parent, fold, members[seed], logits, most_joint.mil_source(folder, fold)
+                        ))
                     scores[f"seed{seed}"].append(metrics)
                 rows, metrics = combine(members, heads)
                 scores["ensemble"].append(metrics)
@@ -172,6 +178,7 @@ def export(results, jobs, folders, protocol, cohorts):
                     task=task,
                     seeds=seeds,
                     variant=name,
+                    device=device,
                     protocol_sha256=digest(protocol),
                     folds=folds,
                     summary={},
@@ -187,7 +194,13 @@ def export(results, jobs, folders, protocol, cohorts):
                         info["summary"][head][key] = dict(mean=values.mean(), std=values.std())
                         row[key + "_pct"], row[key + "_sd_pct"] = values.mean() * 100, values.std() * 100
                     summary.append(row)
-                dump(results / name / "ours" / task / dataset / "metrics.json", info)
+                directory = results / name / "ours" / task / dataset
+                if joint and name in ("seed21", "seed84"):
+                    seed = seeds[0]
+                    info["joint_logits"] = most_joint.finish(
+                        directory, f"s{seed}", digest(protocol), inputs["most"], device, exports[seed]
+                    )
+                dump(directory / "metrics.json", info)
             for head in heads:
                 for baseline in ("seed42", "mean_single"):
                     row = dict(task=task, dataset=dataset, head=head, baseline=baseline)
@@ -205,6 +218,7 @@ def main():
     parser.add_argument("action", choices=("check", "train", "evaluate", "all"))
     parser.add_argument("--p0", type=Path, required=True, help="Seed 42 run root")
     parser.add_argument("--out", type=Path, required=True, help="Separate root for seeds 21 and 84")
+    mil.add_device(parser)
     args = parser.parse_args()
     out, original = args.out.resolve(), args.p0.resolve()
     if out.is_relative_to(original) or original.is_relative_to(out):
@@ -218,6 +232,9 @@ def main():
     print("Verified original seed-42 exports and four additional training plans")
     if args.action == "check":
         return
+    if args.action in ("all", "evaluate"):
+        device = mil.resolve(args.mil_inference_device)
+        print("MIL grading device:", device, flush=True)
     out.mkdir(parents=True, exist_ok=True)
     with (out / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -232,6 +249,7 @@ def main():
                 original,
                 protocol,
                 {"oai": (h5, protocol["test_ids"]), "most": (MOST_H5_FILE, most)},
+                device=device,
             )
 
 

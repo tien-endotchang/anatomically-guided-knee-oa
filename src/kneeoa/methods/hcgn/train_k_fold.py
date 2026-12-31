@@ -39,6 +39,7 @@ from tqdm.auto import tqdm
 from kneeoa.config import RUNS
 from kneeoa.data.cv_protocol import digest, fold_ids, load_protocol
 from kneeoa.environment import record as record_environment
+from kneeoa.methods.staging import staged_directory
 
 from . import debug
 from .dataset import fold_datasets
@@ -163,7 +164,10 @@ def main():
             print(f"Skipping complete fold {fold}: {out / f'fold{fold}'}", flush=True)
             continue
         print(f"\n===== hcgn fold {fold}/5 =====", flush=True)
-        fit(args.roi, protocol, fold, identity, out / f"fold{fold}", args.workers, device)
+        with staged_directory(out / f"fold{fold}") as work:
+            fit(args.roi, protocol, fold, identity, work, args.workers, device)
+            if not fold_complete(work, identity):
+                raise RuntimeError(f"Missing completed fold {fold}")
 
 
 if __name__ == "__main__":

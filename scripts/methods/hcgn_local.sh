@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Local dry run of the three Mario jobs on the local DICOMs, all five folds, on CPU,
-# so runs/ has the same layout as on Mario. Each fold needs local train and validation
+# Local CPU check of preparation, training and evaluation over five OAI folds.
+# Each fold needs local train and validation
 # knees: python -m kneeoa.methods.hcgn.debug --images data/OAI/V00 lists what to copy.
 # Activate your Python environment first, then from the repository root:
 #   bash scripts/methods/hcgn_local.sh
@@ -30,7 +30,7 @@ mkdir -p "$job/logs"
 git rev-parse HEAD > "$job/REVISION"
 echo "Output: $job"
 
-# Same job names as command_hcgn.txt, one log each.
+# Keep a separate log for each job.
 run() {
     local name=$1; shift
     echo "== $name"

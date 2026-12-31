@@ -1,5 +1,5 @@
-# Independent environment. On Mario install the matching CUDA wheels first.
-# Python 3.11 local reference, Python 3.12 archived Mario stack.
+# Independent environment. On a training server, install the matching CUDA wheels first.
+# Python 3.11 for local checks, Python 3.12 for the archived training environment.
 torch==2.15.0 ; python_version == "3.11"
 torchvision==0.29.2 ; python_version == "3.11"
 torch==2.11.0 ; python_version == "3.12"

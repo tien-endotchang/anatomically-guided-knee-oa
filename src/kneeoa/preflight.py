@@ -49,26 +49,39 @@ def baseline_evidence(dirs):
     return evidence
 
 
-def inputs(c, dirs, full):
-    from kneeoa.evaluation.cohorts import distribution
-    from kneeoa.evaluation.most_oarsi import check_cache, cohort
+def oai_sources(c, *, full):
+    """Check the full study's DICOM requirements before consulting the grid cache."""
+    from kneeoa.data.oai_headers import check_headers
     from kneeoa.methods.ours.grid41 import inventory
     from kneeoa.methods.tiulpin2020.roi import bilateral
 
     protocol = load_protocol()
-    entries = protocol["ordered_eligible"] if full else [(k, None) for k in protocol["test_ids"]]
-    people = {k[:-2] for k, _ in entries}
+    keys = (k for k, _ in protocol["ordered_eligible"]) if full else protocol["test_ids"]
+    people = {k[:-2] for k in keys}
+    missing = sum(not (c["images"] / (p + ".dcm")).is_file() for p in people)
+    cohort = "development and test" if full else "test"
     require(
-        all((c["images"] / (p + ".dcm")).is_file() for p in people),
-        "Missing OAI images for requested cohort",
+        missing == 0,
+        f"Missing OAI images for {missing} of {len(people)} {cohort} participants in {c['images']}",
     )
     if full:
         inventory(c["images"], c["points"], protocol)
-    for p in people:
+        check_headers(c["images"], people, {key[:-2] for key in protocol["test_ids"]})
+    for p in sorted(people):
         bilateral(c["points"] / p)
+
+
+def inputs(c, dirs, full):
+    from kneeoa.evaluation.cohorts import distribution
+    from kneeoa.evaluation.most_oarsi import check_cache, cohort
+
+    oai_sources(c, full=full)
     require(len(list(distribution(c["oai"], c["most"]))) == 21, "Incomplete cohort")
     ids, labels = cohort(c["most"], c["most_labels"])
     signature = check_cache(c["most_cache"], ids, labels, refit=True)
+    from kneeoa.evaluation.most_export import verify_t20
+
+    verify_t20(c["tiulpin"], signature)
     proof = baseline_evidence(dirs)
     for f in range(1, 6):
         scheme = c["scheme"] / f"fold{f}"

@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import h5py
 import numpy as np
@@ -13,6 +14,7 @@ from pydicom.uid import (
 )
 from test_p0_training import fixture
 
+from kneeoa import preflight
 from kneeoa.methods.ours import grid41 as g
 from kneeoa.methods.ours.dataset import check_h5
 from kneeoa.methods.ours.grid_study import run
@@ -41,6 +43,9 @@ def synthetic(root):
             meta.MediaStorageSOPClassUID = SecondaryCaptureImageStorage
             meta.MediaStorageSOPInstanceUID = generate_uid()
             ds = FileDataset(str(path), {}, file_meta=meta, preamble=bytes(128))
+            ds.PatientID = pid
+            ds.SOPInstanceUID = meta.MediaStorageSOPInstanceUID
+            ds.PixelSpacing = [0.2, 0.2]
             ds.Rows, ds.Columns = 300, 640
             ds.SamplesPerPixel = 1
             ds.PhotometricInterpretation = "MONOCHROME2"
@@ -70,6 +75,43 @@ def synthetic(root):
 
 
 class TestGrid(unittest.TestCase):
+    def test_full_inputs_check_includes_development_images_and_landmarks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            cv, _, images = synthetic(root)
+            config = dict(images=images, points=images)
+            pid = cv["pool_ids"][0][:-2]
+            image = images / (pid + ".dcm")
+            with patch.object(preflight, "load_protocol", return_value=cv):
+                preflight.oai_sources(config, full=True)
+                moved = image.rename(root / image.name)
+                preflight.oai_sources(config, full=False)
+                with self.assertRaisesRegex(ValueError, "Missing OAI images for 1 of 14"):
+                    preflight.inputs(config, {}, full=True)
+                moved.rename(image)
+                nested = images / "duplicate"
+                nested.mkdir()
+                duplicate = nested / image.name
+                duplicate.touch()
+                with self.assertRaisesRegex(ValueError, "expected one DICOM"):
+                    preflight.oai_sources(config, full=True)
+                duplicate.unlink()
+                (images / (pid + ".pts")).write_text("{\n0 0\n}")
+                with self.assertRaisesRegex(ValueError, "148 finite"):
+                    preflight.oai_sources(config, full=True)
+
+    def test_bad_replay_does_not_publish_grid_cache(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            cv, src, images = synthetic(root)
+            out = root / "run"
+            out.mkdir()
+            with h5py.File(src, "r+") as f:
+                f[cv["pool_ids"][0]]["patches"][0] = 0
+            with self.assertRaisesRegex(RuntimeError, "anatomical replay failed"):
+                run(out, src, images, images, "synthetic", smoke_dir=root, check=True)
+            self.assertFalse((out / "cache").exists())
+
     def test_layout(self):
         expected = [
             [160 + 20 * i, 150 + 20 * j]
@@ -110,12 +152,16 @@ class TestGrid(unittest.TestCase):
             def launch(check=False):
                 run(out, src, images, images, "synthetic", smoke_dir=root, check=check)
 
-            launch(True)
+            with patch("kneeoa.methods.ours.p0_study.execute") as train:
+                launch(True)
+                train.assert_not_called()
             cache = out / "cache/grid.h5"
             with self.assertRaises(ValueError):
                 check_h5(cache, "kl", smoke_dir=root)
             self.assertFalse((out / "identity.json").exists())
-            launch()
+            with patch.object(g, "build", side_effect=AssertionError("unexpected second extraction")):
+                launch(True)
+                launch()
             from kneeoa.methods.ours import p0_study
 
             with self.assertRaises(ValueError):

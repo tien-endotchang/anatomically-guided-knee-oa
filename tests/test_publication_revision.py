@@ -109,5 +109,7 @@ class RevisionTests(unittest.TestCase):
             self.assertEqual(len(svg.findall(".//{*}g[@id='MIL']")), 1)
             text = " ".join(svg.getroot().itertext())
             self.assertIn("KL attribution", text)
+            self.assertIn("One fold", text)
+            self.assertNotIn("One fit", text)
             self.assertNotIn("Smoothed five-fit mean", text)
             self.assertTrue((root / "example.pdf").read_bytes().startswith(b"%PDF"))

@@ -41,6 +41,7 @@ from kneeoa.data.cv_protocol import digest, fold_ids, load_protocol
 from kneeoa.environment import record as record_environment
 from kneeoa.evaluation.classification import score, summarize
 from kneeoa.evaluation.predictions import read_fold
+from kneeoa.methods.staging import staged_directory
 
 from .dataset import test_dataset
 from .debug import RUNS_DEBUG
@@ -65,7 +66,8 @@ def load_checkpoint(train_dir, model, fold, protocol, device, seed=SEED):
     if (saved.get("train_ids_sha256") != digest(list(train))
             or saved.get("val_ids_sha256") != digest(list(val))):
         raise ValueError(f"{path}: unexpected split IDs")
-    net = MODELS[model]()
+    # The checkpoint includes all parameters and buffers, including batch normalization.
+    net = MODELS[model](for_training=False)
     net.load_state_dict(saved["state_dict"], strict=True)
     net.to(device=device, dtype=torch.float32).eval()
     record = dict(fold=fold, path=str(path / "best.pt"), sha256=done["sha256"],
@@ -162,32 +164,35 @@ def main():
         if verified_complete(out, inputs, folds):
             print(f"Skipping verified complete inference: {out}")
             return
-    out.mkdir(parents=True, exist_ok=False)   # never mix with an earlier run
-    record_environment(str(device), sys.argv[1:])
+    with staged_directory(out) as work:
+        work.mkdir()
+        record_environment(str(device), sys.argv[1:])
 
-    data = test_dataset(cache, args.dataset, protocol)
-    loader = DataLoader(data, batch_size=BATCH_SIZE, shuffle=False, num_workers=args.workers)
-    scores, checkpoints = [], []
-    for fold in folds:
-        loaded = [load_checkpoint(d, args.model, fold, protocol, device, s) for d, s in zip(train_dirs, seeds)]
-        checkpoints.append(dict(fold=fold, members=[rec for _, rec in loaded]))
-        path = out / f"test_pred_fold{fold}.npz"
-        np.savez_compressed(path, **predict([net for net, _ in loaded], loader, device))
-        del loaded
-        if args.debug:  # a few local knees cannot pass the full-cohort format check
-            saved = np.load(path)
-            scores.append({"kl": {k: v if np.isfinite(v) else None   # QWK can be undefined on a few knees
-                                  for k, v in score(saved["true_kl"], saved["pred_kl"]).items()}})
-        else:  # score what was saved, through the shared format checks
-            scores.append({"kl": score(*read_fold(path, args.dataset, "kl")["kl"])})
-        print(args.dataset, "fold", fold, json.dumps(scores[-1]["kl"]), flush=True)
-    report = dict(dataset=args.dataset, task="kl", model=key, mode=args.mode, seeds=seeds,
-                  protocol_sha256=digest(protocol), folds=scores,
-                  summary=None if args.debug else summarize(scores), checkpoints=checkpoints, debug=args.debug)
-    write_json(out / "metrics.json", report)
-    print(args.dataset, "summary", json.dumps(report["summary"] and report["summary"]["kl"]), flush=True)
-    if args.skip_complete:
-        write_json(out / "completed.json", dict(inputs=inputs, files=result_hashes(out, folds)))
+        data = test_dataset(cache, args.dataset, protocol)
+        loader = DataLoader(data, batch_size=BATCH_SIZE, shuffle=False, num_workers=args.workers)
+        scores, checkpoints = [], []
+        for fold in folds:
+            loaded = [load_checkpoint(d, args.model, fold, protocol, device, s) for d, s in zip(train_dirs, seeds)]
+            checkpoints.append(dict(fold=fold, members=[rec for _, rec in loaded]))
+            path = work / f"test_pred_fold{fold}.npz"
+            np.savez_compressed(path, **predict([net for net, _ in loaded], loader, device))
+            del loaded
+            if args.debug:  # a few local knees cannot pass the full-cohort format check
+                saved = np.load(path)
+                scores.append({"kl": {k: v if np.isfinite(v) else None   # QWK can be undefined on a few knees
+                                      for k, v in score(saved["true_kl"], saved["pred_kl"]).items()}})
+            else:  # score what was saved, through the shared format checks
+                scores.append({"kl": score(*read_fold(path, args.dataset, "kl")["kl"])})
+            print(args.dataset, "fold", fold, json.dumps(scores[-1]["kl"]), flush=True)
+        report = dict(dataset=args.dataset, task="kl", model=key, mode=args.mode, seeds=seeds,
+                      protocol_sha256=digest(protocol), folds=scores,
+                      summary=None if args.debug else summarize(scores), checkpoints=checkpoints, debug=args.debug)
+        write_json(work / "metrics.json", report)
+        print(args.dataset, "summary", json.dumps(report["summary"] and report["summary"]["kl"]), flush=True)
+        if args.skip_complete:
+            write_json(work / "completed.json", dict(inputs=inputs, files=result_hashes(work, folds)))
+            if not verified_complete(work, inputs, folds):
+                raise RuntimeError(f"Missing completed predictions for {args.dataset}")
 
 
 if __name__ == "__main__":

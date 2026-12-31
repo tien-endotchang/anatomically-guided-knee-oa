@@ -1,64 +1,79 @@
-# Code origins and third-party notices
+# Third-party notices
 
-The [MIT license](LICENSE) covers this project's own contributions. Each
-upstream component retains its own terms. Keep the applicable notices with
-any copies. This inventory does not grant additional rights.
+The [MIT license](LICENSE) covers this project's own contributions.
+Third-party components retain their own terms. When redistributing code,
+keep the applicable copyright and license notices, including those for
+adapted components.
 
-## Included notices
+## Sources and license notices
 
-| Source and version | Use in this project | Original notice |
+| Source | Use in this study | Original notice |
 | --- | --- | --- |
-| [grading-knee-oa-using-densenets](https://github.com/almikh/grading-knee-oa-using-densenets/tree/1e410c9b00d2929720dc9b2665858f1dadabea2f) | [AntonyCNN and DenseNet builders](src/kneeoa/methods/densenet_drs/custom_models.py), updated for the torchvision weights API | [MIT, Pingjun Chen](LICENSES/DenseNet.txt) |
-| [focused-patch-KOA](https://github.com/christinehs0623/KneeOA_reproduction/tree/73b06a12130c54cbac451b051bdbf3da0a80b10f/focused-patch-KOA) | Earlier patch-based work, distinct from the joint implementation below | [MIT, Tien-En Chang](LICENSES/focused-patch-KOA.txt) |
-| [ConvNeXt](https://github.com/facebookresearch/ConvNeXt/tree/048efcea897d999aed302f2639b6270aedf8d4c8) | Original backbone project referenced for HCGN's ConvNeXt variant | [MIT, Meta Platforms, Inc. and affiliates](LICENSES/ConvNeXt.txt) |
-| [Vision GNN (ViG)](https://github.com/huawei-noah/Efficient-AI-Backbones/tree/f90e129b645c3b1684fe07cd361cd557d0ad71f7/vig_pytorch) | HCGN's `gcn_lib/torch_edge.py` matches the ViG file byte for byte. The study adds a provenance docstring and preserves the Huawei header. | [Apache 2.0, Huawei Technologies Co., Ltd.](LICENSES/ViG.txt) |
+| [grading-knee-oa-using-densenets](https://github.com/almikh/grading-knee-oa-using-densenets/tree/1e410c9b00d2929720dc9b2665858f1dadabea2f) | We used Mikhaylichenko and Demyanenko's [model builders](src/kneeoa/methods/densenet_drs/custom_models.py) for [AntonyCNN, DenseNet121 and DenseNet121-DRS](docs/densenet_drs.md). We updated the DenseNet calls to use torchvision's `weights` argument. | [MIT, Pingjun Chen](LICENSES/DenseNet.txt) |
+| `focused-patch-KOA` (`73b06a1`) | Earlier implementation of [anatomically-focused patches for knee OA grading](#earlier-patch-based-implementations). | [MIT, Tien-En Chang](LICENSES/focused-patch-KOA.txt) |
+| [ConvNeXt](https://github.com/facebookresearch/ConvNeXt/tree/048efcea897d999aed302f2639b6270aedf8d4c8) | The [HCGN baseline](#hcgn) uses a ConvNeXt-Tiny backbone. | [MIT, Meta Platforms, Inc. and affiliates](LICENSES/ConvNeXt.txt) |
+| [Vision GNN (ViG)](https://github.com/huawei-noah/Efficient-AI-Backbones/tree/f90e129b645c3b1684fe07cd361cd557d0ad71f7/vig_pytorch) | HCGN uses ViG's graph construction code in `torch_edge.py`. The restored file retains the Huawei header. | [Apache 2.0, Huawei Technologies Co., Ltd.](LICENSES/ViG.txt) |
 
-## Separately obtained HCGN files
+## HCGN
 
-[HCGN](https://github.com/ddw2AIGROUP2CQUPT/HCGN/tree/32bc88665a409ca3c0b428a351c8081856b9b184)
-by Yang, Tang, Zou and Dai. The headers of `HCGN.py` and `convnext_fcn.py`
-credit Yang Xionghui. We found no repository-wide license at this revision.
-The backbone and ViG notices above cover their respective upstream projects
-only. Keep the three files described in the [HCGN guide](docs/hcgn.md)
-out of public source bundles. Obtain the pinned inputs from the authors
-separately for authorized use.
+We used Yang et al.'s [HCGN implementation at revision `32bc886`](https://github.com/ddw2AIGROUP2CQUPT/HCGN/tree/32bc88665a409ca3c0b428a351c8081856b9b184).
+We found no repository-wide license at that revision, so we excluded three
+source files from this distribution. The ConvNeXt and ViG licenses cover
+only their respective upstream components.
 
-## Joint grading and patch preparation
+The [HCGN guide](docs/hcgn.md#restore-the-study-files) explains how to
+obtain the three files separately for authorized use and restore the
+implementation used in the study.
 
-[Joint-KneeOA-Grading](https://github.com/christinehs0623/KneeOA_reproduction/tree/73b06a12130c54cbac451b051bdbf3da0a80b10f/Joint-KneeOA-Grading)
-informed the [joint model, data loading and preparation](src/kneeoa/methods/ours/).
-We found no separate license in this directory. Confirm permission and
-contributor credit for incorporated material before distribution.
+## Earlier patch-based implementations
+
+Our models build on `focused-patch-KOA`. We adapted the
+[MIL model](src/kneeoa/methods/ours/model.py),
+[data loading](src/kneeoa/methods/ours/dataset.py),
+[patch extraction](src/kneeoa/methods/ours/preprocessing/patch_extraction.py)
+and [training code](src/kneeoa/methods/ours/train_k_fold.py) from
+`Joint-KneeOA-Grading` (revision `73b06a1`).
+
+The two implementations share code. We found no separate license in
+`Joint-KneeOA-Grading`. The [MIT license for focused-patch-KOA](LICENSES/focused-patch-KOA.txt)
+does not establish the terms for code unique to `Joint-KneeOA-Grading`.
 
 ## Tiulpin reproductions
 
-The links below identify the upstream revisions used for comparison. The
-project MIT license grants no additional rights to upstream code, adapted
-material or pretrained weights. Retain original credits and check the terms
-for any code or weights you plan to reuse or redistribute.
-
 ### DeepKnee (2018)
 
-The [DeepKnee terms at 53b6d57](https://github.com/imedslab/DeepKnee/blob/53b6d5745a2d6cb3344bd6465cf42317592d2c6e/README.md#license)
-limit the upstream code to research use. Our [reproduction](docs/tiulpin2018.md)
-implements the paired-patch network, preprocessing, prediction order and
-Grad-CAM comparison under the study protocol. See also the
-[patch augmentation](src/kneeoa/methods/ours/data_augmentation.py) in our
-models. It credits Aleksei Tiulpin, University of Oulu (2017), for the
-per-patch brightness, contrast and gamma procedure. The vectorized transform
-is checked against a PIL reference in [the tests](tests/test_ours.py).
+The [DeepKnee terms at revision `53b6d57`](https://github.com/imedslab/DeepKnee/blob/53b6d5745a2d6cb3344bd6465cf42317592d2c6e/README.md#license)
+restrict the upstream code to research use.
+
+Our [Tiulpin 2018 reproduction](docs/tiulpin2018.md) follows the
+shared-weight architecture and image processing described by Tiulpin et al.
+We also adapted their preprocessing and intensity augmentation for our
+patch-based models. The [augmentation code](src/kneeoa/methods/ours/data_augmentation.py)
+credits Aleksei Tiulpin, University of Oulu (2017).
 
 ### KneeOARSIGrading (2020)
 
-The [KneeOARSIGrading terms at fb5ddb7](https://github.com/imedslab/KneeOARSIGrading/blob/fb5ddb7a2ff36dfb7b429a7b2739854d94568003/README.md#license)
-exclude commercial use of the upstream code and pretrained models. Our
-[reproduction](docs/tiulpin2020.md) trains SE encoders using separately obtained
-ImageNet weights. In the [joint patch model](src/kneeoa/methods/ours/model.py),
-`MultiTaskHead` adapts the [upstream multi-head design](https://github.com/imedslab/KneeOARSIGrading/blob/fb5ddb7a2ff36dfb7b429a7b2739854d94568003/oarsigrading/training/model.py#L79-L110)
-to one linear layer per task, preserving the study checkpoint names and order.
+The [KneeOARSIGrading terms at revision `fb5ddb7`](https://github.com/imedslab/KneeOARSIGrading/blob/fb5ddb7a2ff36dfb7b429a7b2739854d94568003/README.md#license)
+prohibit commercial use of the upstream code and pretrained models.
+
+For our [Tiulpin 2020 reproduction](docs/tiulpin2020.md), we trained the
+KL-only and joint models on our OAI folds using separately obtained
+[ImageNet weights](docs/tiulpin2020.md#prepare-the-imagenet-weights) for
+SE-ResNet-50 and SE-ResNeXt-50. We did not use or redistribute the
+authors' pretrained OA grading models.
+
+In our [joint MIL model](src/kneeoa/methods/ours/model.py), we adapted
+Tiulpin and Saarakkala's [multi-head design](https://github.com/imedslab/KneeOARSIGrading/blob/fb5ddb7a2ff36dfb7b429a7b2739854d94568003/oarsigrading/training/model.py#L79-L110)
+to use one linear layer per grading task.
 
 ## Data and other materials
 
 The software license does not cover study data, the OAI split index,
 third-party weights, BoneFinder, manuscript materials or fonts.
-See [data and release guidance](docs/release-review.md).
+
+Follow the applicable data-use agreements before redistributing study
+data or derived materials. For data obtained through NDA, see sections
+1 and 3 of the [Data Use Certification](https://nda.nih.gov/ndapublicweb/Documents/NDA%2BData%2BAccess%2BRequest%2BDUC%2BFINAL.pdf#page=3).
+
+See [Data and access](README.md#data-and-access) for cohort access
+instructions.

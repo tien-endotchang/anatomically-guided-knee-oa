@@ -11,7 +11,7 @@ from kneeoa.numerics.resampling import DRAWS
 
 from .inventory import FIGURES, TABLES, paper_assets
 from .tables import LAYOUT, render
-from .values import collect
+from .values import collect, table_fields
 
 STAGES = ("kl", "oarsi", "cohort", "loss", "grid", "coverage", "quantus", "geometry")
 MATRICES = ["4", "5", "S1", "S2"]
@@ -155,15 +155,11 @@ def build(args):
         record["refit"] = refit
     root.mkdir(parents=True, exist_ok=False)
     if action in ("tables", "all"):
-        values = collect(numbers, refit=bool(refit))
+        values = collect(numbers)
         (root / "data").mkdir()
         save(root / "data/values.json", values)
         layout = args.layout or LAYOUT
-        render(values, root / "tables", layout)
-        if refit:
-            note = root / "tables/Table_S5.tex"
-            text = note.read_text().replace("Both faithfulness intervals include zero in the KL 2--4 subset. ", "")
-            note.write_text(text)
+        render(table_fields(values), root / "tables", layout)
         record["layout"] = {p.name: sha(p) for p in layout.glob("Table_*.tex")}
     if action in ("matrices", "figures", "all"):
         from .drawing import register

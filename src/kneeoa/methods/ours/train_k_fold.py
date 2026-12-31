@@ -78,99 +78,125 @@ def result_hashes(directory, selection):
 
 def main(config, *, skip_complete=False):
     config.selection = checkpoint_selection(config.task)
-    # Only the loss-weight ablation sets these two. The defaults keep the usual training.
-    oarsi_weight = getattr(config, 'oarsi_weight', 0.5)
-    eval_bn = getattr(config, 'inference_bn', None)
     protocol = check_h5(config.H5_FILE, config.task, smoke_dir=config.smoke_dir)
     directory = Path(config.CHECKPOINT_DIR)
     config.git_commit = git_commit()
     config.h5_mtime_ns = Path(config.H5_FILE).stat().st_mtime_ns
     config.protocol_sha256 = digest(protocol)
+    if skip_complete and hasattr(config, 'oarsi_weight'):
+        from .loss_resume import train_weight
+        return train_weight(config, protocol, directory)
+    if skip_complete and complete_run(config, directory):
+        return
+    initialize(config, protocol, directory)
+    seed_run(config)
+    for fold in range(protocol['n_folds']):
+        fit_fold(config, protocol, directory, fold)
+    finish_run(config, directory)
+
+
+def complete_run(config, directory):
     complete = directory / 'completed.json'
-    if skip_complete and directory.exists():
+    if directory.exists():
         if (complete.is_file() and json.loads((directory / 'config.json').read_text()) == vars(config)
                 and json.loads(complete.read_text()) == result_hashes(directory, config.selection)):
             print(f'Skipping verified complete run: {directory}')
-            return
+            return True
         raise FileExistsError(f'Incomplete or different run: {directory}. Move it aside before retrying.')
+    return False
+
+
+def initialize(config, protocol, directory):
     directory.mkdir(parents=True, exist_ok=False)
     (directory / 'config.json').write_text(json.dumps(vars(config), indent=2))
     (directory / 'cv_folds.json').write_text(json.dumps(protocol))
+
+
+def finish_run(config, directory):
+    complete = directory / 'completed.json'
+    complete.write_text(json.dumps(result_hashes(directory, config.selection), indent=2))
+
+
+def seed_run(config):
     random.seed(config.SEED)
     np.random.seed(config.SEED)
     torch.manual_seed(config.SEED)
     torch.cuda.manual_seed(config.SEED)
-    for fold in range(protocol['n_folds']):
-        train_pids, val_pids, _ = fold_ids(protocol, fold + 1)
-        print(f"Fold {fold+1} — train: {len(train_pids)}, val: {len(val_pids)}")
 
-        # Compute or load mean/std: normalizing input data before feeding it into the model.
-        fold_normalization_path = directory / f'mean_std_train_patches_fold{fold+1}.npy'
-        mean, std = calculate_mean_std(config.H5_FILE, train_pids, fold_normalization_path, config.DEFAULT_MAX_PIXEL_VALUE)
-        print(f"Mean: {mean}, Std: {std}")
-        train_transform, val_transform = create_transforms(mean, std)
-        train_ds = KneeMILDataset(config.H5_FILE, train_pids, config.task, train_transform)
-        val_ds = KneeMILDataset(config.H5_FILE, val_pids, config.task, val_transform)
-        weights = training_weights(config, train_pids)
-        train_loader = DataLoader(train_ds, config.BATCH_SIZE, shuffle=True, collate_fn=mil_collate_fn)
-        val_loader = DataLoader(val_ds, config.BATCH_SIZE, shuffle=False, collate_fn=mil_collate_fn)
-        model = build_model(config.task).to(config.DEVICE)
-        if eval_bn:
-            set_eval_bn(model, eval_bn)
-        criterion = (torch.nn.CrossEntropyLoss(weight=weights['kl']) if config.task == 'kl'
-                     else CrossEntropy_MultiTask(weights, oarsi_weight))
-        applied = weights if config.task == 'kl' else criterion.class_weights
-        (directory / f'class_weights_fold{fold+1}.json').write_text(
-            json.dumps({h: w.tolist() for h, w in applied.items()}, indent=2, allow_nan=False))
-        optimizer = optim.Adam(model.parameters(), lr=config.LEARNING_RATE, weight_decay=config.WEIGHT_DECAY)
-        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, 'min', patience=10, factor=0.5)
 
-        # ----------------- Training Loop ----------------- #
-        best = -np.inf
-        for epoch in range(config.NUM_EPOCHS):
-            epoch_num = epoch + 1
+def fit_fold(config, protocol, directory, fold):
+    # Only the loss-weight ablation sets these two. The defaults keep the usual training.
+    oarsi_weight = getattr(config, 'oarsi_weight', 0.5)
+    eval_bn = getattr(config, 'inference_bn', None)
+    train_pids, val_pids, _ = fold_ids(protocol, fold + 1)
+    print(f"Fold {fold+1} — train: {len(train_pids)}, val: {len(val_pids)}")
 
-            lr = optimizer.param_groups[0]['lr']
-            # Train
-            train_losses, train_labels, train_preds, _ = run_epoch(
-                train_loader, model, criterion, optimizer, config.DEVICE,
-                is_training=True, config=config,
-                desc=f"Epoch {epoch_num}/{config.NUM_EPOCHS} [Train]"
-            )
-            train_metrics = compute_metrics(train_labels, train_preds)
-            # Validate
-            val_losses, val_labels, val_preds, _ = run_epoch(
-                val_loader, model, criterion, None, config.DEVICE,
-                is_training=False, config=config,
-                desc=f"Epoch {epoch_num}/{config.NUM_EPOCHS} [Val]"
-            )
-            scheduler_value = val_losses[config.scheduler_loss]
-            scheduler.step(scheduler_value)
+    # Compute or load mean/std: normalizing input data before feeding it into the model.
+    fold_normalization_path = directory / f'mean_std_train_patches_fold{fold+1}.npy'
+    mean, std = calculate_mean_std(config.H5_FILE, train_pids, fold_normalization_path, config.DEFAULT_MAX_PIXEL_VALUE)
+    print(f"Mean: {mean}, Std: {std}")
+    train_transform, val_transform = create_transforms(mean, std)
+    train_ds = KneeMILDataset(config.H5_FILE, train_pids, config.task, train_transform)
+    val_ds = KneeMILDataset(config.H5_FILE, val_pids, config.task, val_transform)
+    weights = training_weights(config, train_pids)
+    train_loader = DataLoader(train_ds, config.BATCH_SIZE, shuffle=True, collate_fn=mil_collate_fn)
+    val_loader = DataLoader(val_ds, config.BATCH_SIZE, shuffle=False, collate_fn=mil_collate_fn)
+    model = build_model(config.task).to(config.DEVICE)
+    if eval_bn:
+        set_eval_bn(model, eval_bn)
+    criterion = (torch.nn.CrossEntropyLoss(weight=weights['kl']) if config.task == 'kl'
+                 else CrossEntropy_MultiTask(weights, oarsi_weight))
+    applied = weights if config.task == 'kl' else criterion.class_weights
+    (directory / f'class_weights_fold{fold+1}.json').write_text(
+        json.dumps({h: w.tolist() for h, w in applied.items()}, indent=2, allow_nan=False))
+    optimizer = optim.Adam(model.parameters(), lr=config.LEARNING_RATE, weight_decay=config.WEIGHT_DECAY)
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, 'min', patience=10, factor=0.5)
 
-            val_metrics = compute_metrics(val_labels, val_preds)
-            kl0 = np.asarray(val_labels['kl']) == 0
-            recall0 = float(np.mean(np.asarray(val_preds['kl'])[kl0] == 0)) if kl0.any() else None
-            print(epoch_num, lr, scheduler_value, train_metrics, val_metrics)
-            with (directory / f'history_fold{fold+1}.jsonl').open('a') as log:
-                log.write(json.dumps(dict(epoch=epoch_num, train=for_log(train_metrics), val=for_log(val_metrics),
-                                          lr=lr, next_lr=optimizer.param_groups[0]['lr'],
-                                          scheduler_value=scheduler_value,
-                                          val_kl0_n=int(kl0.sum()), val_kl0_recall=recall0,
-                                          train_loss=train_losses['legacy'], val_loss=val_losses['legacy'],
-                                          train_weighted_loss=train_losses['weighted'],
-                                          val_weighted_loss=val_losses['weighted'],
-                                          train_head_losses=train_losses['heads'],
-                                          val_head_losses=val_losses['heads']), allow_nan=False) + '\n')
-            best = save_best_model(model, config.task, val_metrics, best, directory, fold,
-                                   epoch_num, digest(protocol), eval_bn=eval_bn)
+    # ----------------- Training Loop ----------------- #
+    best = -np.inf
+    for epoch in range(config.NUM_EPOCHS):
+        epoch_num = epoch + 1
 
-        if not np.isfinite(best):
-            raise ValueError('No finite validation QWK for this fold')
-        with (directory / f'training_complete_fold{fold+1}.json').open('w') as handle:
-            json.dump(dict(fold=fold, epochs=config.NUM_EPOCHS, protocol_sha256=digest(protocol),
-                           **({'eval_bn': eval_bn} if eval_bn else {})), handle)
-        print("Training finished.")
-    complete.write_text(json.dumps(result_hashes(directory, config.selection), indent=2))
+        lr = optimizer.param_groups[0]['lr']
+        # Train
+        train_losses, train_labels, train_preds, _ = run_epoch(
+            train_loader, model, criterion, optimizer, config.DEVICE,
+            is_training=True, config=config,
+            desc=f"Epoch {epoch_num}/{config.NUM_EPOCHS} [Train]"
+        )
+        train_metrics = compute_metrics(train_labels, train_preds)
+        # Validate
+        val_losses, val_labels, val_preds, _ = run_epoch(
+            val_loader, model, criterion, None, config.DEVICE,
+            is_training=False, config=config,
+            desc=f"Epoch {epoch_num}/{config.NUM_EPOCHS} [Val]"
+        )
+        scheduler_value = val_losses[config.scheduler_loss]
+        scheduler.step(scheduler_value)
+
+        val_metrics = compute_metrics(val_labels, val_preds)
+        kl0 = np.asarray(val_labels['kl']) == 0
+        recall0 = float(np.mean(np.asarray(val_preds['kl'])[kl0] == 0)) if kl0.any() else None
+        print(epoch_num, lr, scheduler_value, train_metrics, val_metrics)
+        with (directory / f'history_fold{fold+1}.jsonl').open('a') as log:
+            log.write(json.dumps(dict(epoch=epoch_num, train=for_log(train_metrics), val=for_log(val_metrics),
+                                      lr=lr, next_lr=optimizer.param_groups[0]['lr'],
+                                      scheduler_value=scheduler_value,
+                                      val_kl0_n=int(kl0.sum()), val_kl0_recall=recall0,
+                                      train_loss=train_losses['legacy'], val_loss=val_losses['legacy'],
+                                      train_weighted_loss=train_losses['weighted'],
+                                      val_weighted_loss=val_losses['weighted'],
+                                      train_head_losses=train_losses['heads'],
+                                      val_head_losses=val_losses['heads']), allow_nan=False) + '\n')
+        best = save_best_model(model, config.task, val_metrics, best, directory, fold,
+                               epoch_num, digest(protocol), eval_bn=eval_bn)
+
+    if not np.isfinite(best):
+        raise ValueError('No finite validation QWK for this fold')
+    with (directory / f'training_complete_fold{fold+1}.json').open('w') as handle:
+        json.dump(dict(fold=fold, epochs=config.NUM_EPOCHS, protocol_sha256=digest(protocol),
+                       **({'eval_bn': eval_bn} if eval_bn else {})), handle)
+    print("Training finished.")
 
 
 def cli():

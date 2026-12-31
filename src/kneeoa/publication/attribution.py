@@ -1,4 +1,4 @@
-"""Figure 6B and Figure 7 panels derived entirely from the frozen selection."""
+"""Figure 7 and Figure 4 panels derived entirely from the frozen selection."""
 
 import numpy as np
 from reportlab.lib.colors import HexColor
@@ -10,7 +10,7 @@ from .drawing import BLUE, GREEN, PEACH, RED, TEAL, YELLOW, Drawing, K, W, tint
 
 class Attribution(Drawing):
     def draw6(self, a):
-        # Columns are knees. Discordant fits are identified inside the upper-left corner.
+        # Columns are knees. Discordant folds are identified inside the upper-left corner.
         left = 57
         slot = 51
         width = slot - 2
@@ -20,16 +20,16 @@ class Attribution(Drawing):
             xx = left + slot * start
             self.t(xx + slot * count / 2 - 1, 5.5, "KL " + str(i), 9.1, "bold")
             self.path([(xx, 11.5), (xx + count * slot - 2, 11.5)], K, 0.52)
-        self.t(52, 19.0, "JSN M / L", 8.45, "serif", "r")
+        self.t(52, 19.0, "JSNM / JSNL", 8.45, "serif", "r")
         for k, case in enumerate(a["cases"]):
             x = left + slot * k
             self.t(x + width / 2, 19.0, f"{case[1]} / {case[2]}", 8.05, "serif")
         for r, (j, name) in enumerate(
             [
                 (0, "Radiograph"),
-                (3, "Tiulpin 2018"),
-                (1, "Ours (KL)"),
-                (2, "Ours (Joint)"),
+                (3, "Tiulpin 2018 ×3"),
+                (1, "Ours KL-only"),
+                (2, "Ours Joint"),
             ]
         ):
             y = 26 + rb * r
@@ -46,7 +46,7 @@ class Attribution(Drawing):
                 if j and case[j + 2] != 5:
                     self.tag(xx + 7.9, yy + 4.8, str(case[j + 2]) + "/5", 6.6)
         self.tag(9, 185, "n/5", 7.1)
-        self.t(22, 185, "Fits predicting the reference KL grade", 8.45, "serif", "l")
+        self.t(22, 185, "Folds with correct KL predictions", 8.45, "serif", "l")
         self.t(260, 185, "M = medial, L = lateral", 8.35, "serif")
         self.t(420, 185, "Relative intensity", 8.35, "serif", "r")
         self.t(430, 185, "0", 8)

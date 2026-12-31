@@ -1,6 +1,7 @@
 """Select the study endpoints from verified aggregates, without any typesetting."""
 
 import csv
+from math import isfinite
 from statistics import mean
 
 from kneeoa.numerics.archives import FEATURES
@@ -30,6 +31,10 @@ def score(row, peers, column, sd=None, higher=True):
 
 def interval(r, prefix=""):
     delta, low, high = [float(r[prefix + k]) for k in ("delta", "low", "high")]
+    require(
+        all(isfinite(v) for v in (delta, low, high)),
+        "Non-finite estimate or confidence limit",
+    )
     require(low <= high, "Reversed percentile interval")
     return {"delta": delta, "low": low, "high": high}
 
@@ -140,15 +145,6 @@ def classification(rows, data):
                         int(base["majority_grade"]),
                         float(base["majority_accuracy"]),
                     ]
-        for subset in (
-            (FEATURES[:2], FEATURES[2:])
-            if ds == "oai"
-            else (("ostl", "ostm", "jsnl", "jsnm"),)
-        ):
-            require(
-                len({data[f"{ds}/{h}/n"] for h in subset}) == 1,
-                "Expand the sample size note",
-            )
 
 
 def anatomical(rows, data):
@@ -190,7 +186,7 @@ def anatomical(rows, data):
                 data[f"{key}/vs{models[i]}"] = ci
 
 
-def quantus(rows, data, *, refit=False):
+def quantus(rows, data):
     for group in ("all", "2-4"):
         for j, metric in enumerate(METRICS):
             key = f"{group}/{metric}"
@@ -199,6 +195,13 @@ def quantus(rows, data, *, refit=False):
             for r in peers:
                 m = r["model"]
                 data[f"{key}/{m}"] = score(r, peers, "mean", "fold_sd", higher=j < 2)
+                if group == "2-4":
+                    for field in ("knees", "people"):
+                        n = int(r["eligible_" + field])
+                        require(
+                            data.setdefault("2-4/" + field, n) == n,
+                            "Inconsistent KL 2–4 support",
+                        )
                 if group == "all":
                     require(
                         int(r["eligible_knees"]) == data["oai/Knees"]
@@ -219,8 +222,6 @@ def quantus(rows, data, *, refit=False):
                         < 1e-10,
                         "Wrong Quantus contrast",
                     )
-                    if key == "2-4/faithfulness" and not refit:
-                        require(ci["low"] <= 0 <= ci["high"], "Update the S5 note")
                     data[f"{key}/vs{m}"] = ci
             for fold in range(1, 6):
                 ns = {
@@ -301,12 +302,24 @@ def grid(rows, data):
                 )
 
 
-def collect(numbers, *, refit=False):
+def table_fields(results):
+    """Separate prose-only KL intervals and group the twelve S3 reference modes."""
+    fields = results.copy()
+    modes = {}
+    for ds in ("oai", "most"):
+        fields.pop(ds + "/paired")
+        for feature in FEATURES:
+            modes[(ds, feature)] = fields.pop(f"{ds}/{feature}/mode")
+    fields["constant/modes"] = modes
+    return fields
+
+
+def collect(numbers):
     rows = {}
     for path in numbers.glob("*/*.csv"):
         with path.open(newline="") as stream:
             rows[path.stem] = list(csv.DictReader(stream))
     data = {}
     for build in (cohort, classification, anatomical, quantus, grid, agreement):
-        build(rows, data, refit=refit) if build is quantus else build(rows, data)
+        build(rows, data)
     return data
